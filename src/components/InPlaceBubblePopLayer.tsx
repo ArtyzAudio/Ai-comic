@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import type {TextBox} from '../types/comic';
-import {cropPanelFromHighResPage} from '../services/panelCropper';
 
 interface InPlaceBubblePopLayerProps {
   pageDataUrl: string;
@@ -22,25 +21,20 @@ interface InPlaceBubblePopLayerProps {
   textBoxes: TextBox[];
   /** Temporarily true while the user presses and holds on the panel to inspect raw art */
   hiddenByHold: boolean;
-}
-
-interface CroppedBubbleAsset {
-  id: string;
-  url: string;
-  paddedBox: [number, number, number, number];
-  origCenterNormX: number;
-  origCenterNormY: number;
-  natW: number;
-  natH: number;
+  /** Optional delay (ms) before fading bubbles in so they appear cleanly right after camera glide */
+  popDelayMs?: number;
 }
 
 interface PositionedPoppedBubble {
   id: string;
-  url: string;
   cx: number;
   cy: number;
   w: number;
   h: number;
+  cXmin: number;
+  cYmin: number;
+  normW: number;
+  normH: number;
 }
 
 const EDGE_MARGIN_PX = 10;
@@ -48,6 +42,12 @@ const MIN_BUBBLE_GAP_PX = 4;
 /** 1.2% of page dimension in 0..1000 normalized units */
 const BUBBLE_PAD_NORM = 12;
 
+/**
+ * Pure zero-CPU CSS In-Place Bubble Magnification:
+ * Renders each enlarged bubble using a clipped `overflow: hidden` wrapper containing
+ * a positioned `<img>` sharing the already-decoded GPU page texture — ZERO <canvas>,
+ * ZERO toBlob/toDataURL, ZERO main-thread freeze on panel tap!
+ */
 export const InPlaceBubblePopLayer: React.FC<InPlaceBubblePopLayerProps> = ({
   pageDataUrl,
   pageNaturalW,
@@ -61,72 +61,45 @@ export const InPlaceBubblePopLayer: React.FC<InPlaceBubblePopLayerProps> = ({
   inPlaceBubbleScale,
   textBoxes,
   hiddenByHold,
+  popDelayMs = 0,
 }) => {
-  const [assets, setAssets] = useState<CroppedBubbleAsset[]>([]);
   const [poppedIn, setPoppedIn] = useState(false);
 
-  // Crop each bubble from high-res page image with 1.2% safety padding around box_2d
-  useEffect(() => {
-    let cancelled = false;
-    setPoppedIn(false);
+  const panelTransitionKey = useMemo(() => {
+    const ids = textBoxes.map((tb) => tb.id).join(',');
+    return `${pageDataUrl.length}_${pageDataUrl.slice(-20)}_${ids}_${Math.round(
+      cameraCenterX
+    )}_${Math.round(cameraCenterY)}`;
+  }, [pageDataUrl, textBoxes, cameraCenterX, cameraCenterY]);
 
+  // Fade popped bubbles in smoothly right after the camera glide lands (230ms in CinemaZoom)
+  useEffect(() => {
     if (!textBoxes || textBoxes.length === 0) {
-      setAssets([]);
+      setPoppedIn(false);
       return;
     }
 
-    const safeNatW = Math.max(100, pageNaturalW);
-    const safeNatH = Math.max(100, pageNaturalH);
-
-    Promise.all(
-      textBoxes.map(async (tb) => {
-        const [ymin, xmin, ymax, xmax] = tb.box_2d;
-        const cYmin = Math.max(0, ymin - BUBBLE_PAD_NORM);
-        const cXmin = Math.max(0, xmin - BUBBLE_PAD_NORM);
-        const cYmax = Math.min(1000, ymax + BUBBLE_PAD_NORM);
-        const cXmax = Math.min(1000, xmax + BUBBLE_PAD_NORM);
-        const paddedBox: [number, number, number, number] = [
-          cYmin,
-          cXmin,
-          cYmax,
-          cXmax,
-        ];
-
-        const cropped = await cropPanelFromHighResPage(pageDataUrl, paddedBox);
-        const normW = Math.max(12, cXmax - cXmin) / 1000;
-        const normH = Math.max(12, cYmax - cYmin) / 1000;
-
-        return {
-          id: tb.id,
-          url: cropped.url,
-          paddedBox,
-          origCenterNormX: (xmin + xmax) / 2,
-          origCenterNormY: (ymin + ymax) / 2,
-          natW: normW * safeNatW,
-          natH: normH * safeNatH,
-        };
-      })
-    )
-      .then((list) => {
-        if (!cancelled) {
-          setAssets(list);
-          requestAnimationFrame(() => {
-            if (!cancelled) setPoppedIn(true);
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setAssets([]);
+    setPoppedIn(false);
+    let rafId: number | null = null;
+    const timer = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(() => {
+        setPoppedIn(true);
       });
+    }, Math.max(0, popDelayMs));
 
     return () => {
-      cancelled = true;
+      window.clearTimeout(timer);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
     };
-  }, [pageDataUrl, pageNaturalW, pageNaturalH, textBoxes]);
+  }, [panelTransitionKey, popDelayMs, textBoxes]);
 
   // Compute in-place popped positions, clamp inside 10px stage edges, and resolve overlaps
   const positionedBubbles: PositionedPoppedBubble[] = useMemo(() => {
-    if (assets.length === 0 || stageW < 100 || stageH < 100) return [];
+    if (!textBoxes || textBoxes.length === 0 || stageW < 100 || stageH < 100) {
+      return [];
+    }
 
     const safeNatW = Math.max(100, pageNaturalW);
     const safeNatH = Math.max(100, pageNaturalH);
@@ -152,9 +125,20 @@ export const InPlaceBubblePopLayer: React.FC<InPlaceBubblePopLayerProps> = ({
       };
     };
 
-    const items: PositionedPoppedBubble[] = assets.map((asset) => {
-      const origScreenW = asset.natW * finalScale;
-      const origScreenH = asset.natH * finalScale;
+    const items: PositionedPoppedBubble[] = textBoxes.map((tb) => {
+      const [ymin, xmin, ymax, xmax] = tb.box_2d;
+      const cYmin = Math.max(0, ymin - BUBBLE_PAD_NORM);
+      const cXmin = Math.max(0, xmin - BUBBLE_PAD_NORM);
+      const cYmax = Math.min(1000, ymax + BUBBLE_PAD_NORM);
+      const cXmax = Math.min(1000, xmax + BUBBLE_PAD_NORM);
+
+      const normW = Math.max(12, cXmax - cXmin) / 1000;
+      const normH = Math.max(12, cYmax - cYmin) / 1000;
+      const natBubbleW = normW * safeNatW;
+      const natBubbleH = normH * safeNatH;
+
+      const origScreenW = natBubbleW * finalScale;
+      const origScreenH = natBubbleH * finalScale;
 
       let popW = origScreenW * inPlaceFactor;
       let popH = origScreenH * inPlaceFactor;
@@ -172,27 +156,29 @@ export const InPlaceBubblePopLayer: React.FC<InPlaceBubblePopLayerProps> = ({
         popH *= fit;
       }
 
+      const origCenterNormX = (xmin + xmax) / 2;
+      const origCenterNormY = (ymin + ymax) / 2;
+
       // Exact screen coordinates of the bubble's original box_2d center on the stage
       const rawStageCx =
         stageW / 2 +
-        ((asset.origCenterNormX - cameraCenterX) / 1000) *
-          safeNatW *
-          finalScale;
+        ((origCenterNormX - cameraCenterX) / 1000) * safeNatW * finalScale;
       const rawStageCy =
         stageH / 2 +
-        ((asset.origCenterNormY - cameraCenterY) / 1000) *
-          safeNatH *
-          finalScale;
+        ((origCenterNormY - cameraCenterY) / 1000) * safeNatH * finalScale;
 
       const clamped = clampToStage(rawStageCx, rawStageCy, popW, popH);
 
       return {
-        id: asset.id,
-        url: asset.url,
+        id: tb.id,
         cx: clamped.cx,
         cy: clamped.cy,
         w: popW,
         h: popH,
+        cXmin,
+        cYmin,
+        normW,
+        normH,
       };
     });
 
@@ -210,7 +196,6 @@ export const InPlaceBubblePopLayer: React.FC<InPlaceBubblePopLayerProps> = ({
 
           if (overlapX > 0 && overlapY > 0) {
             anyOverlap = true;
-            // Push apart along the axis requiring the minimal pixel displacement
             if (overlapX < overlapY) {
               const dir = dx === 0 ? (i < j ? 1 : -1) : Math.sign(dx);
               const shift = overlapX / 2 + 0.5;
@@ -237,7 +222,7 @@ export const InPlaceBubblePopLayer: React.FC<InPlaceBubblePopLayerProps> = ({
 
     return items;
   }, [
-    assets,
+    textBoxes,
     stageW,
     stageH,
     pageNaturalW,
@@ -257,33 +242,51 @@ export const InPlaceBubblePopLayer: React.FC<InPlaceBubblePopLayerProps> = ({
         hiddenByHold ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      {positionedBubbles.map((b) => (
-        <div
-          key={b.id}
-          style={{
-            left: `${(b.cx - b.w / 2).toFixed(1)}px`,
-            top: `${(b.cy - b.h / 2).toFixed(1)}px`,
-            width: `${b.w.toFixed(1)}px`,
-            height: `${b.h.toFixed(1)}px`,
-            borderRadius: '12px',
-            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.45)',
-            border: '1px solid rgba(0, 0, 0, 0.25)',
-            transform: poppedIn ? 'scale(1)' : 'scale(0.84)',
-            opacity: poppedIn ? 1 : 0,
-            transition:
-              'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out, left 180ms ease-out, top 180ms ease-out, width 150ms ease-out, height 150ms ease-out',
-          }}
-          className="absolute overflow-hidden bg-white select-none pointer-events-none"
-        >
-          <img
-            src={b.url}
-            alt="Увеличенное облачко"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="w-full h-full block object-contain select-none pointer-events-none"
-          />
-        </div>
-      ))}
+      {positionedBubbles.map((b) => {
+        const imgW = b.w / b.normW;
+        const imgH = b.h / b.normH;
+        const offsetX = (b.cXmin / 1000) * imgW;
+        const offsetY = (b.cYmin / 1000) * imgH;
+
+        return (
+          <div
+            key={b.id}
+            style={{
+              left: `${(b.cx - b.w / 2).toFixed(1)}px`,
+              top: `${(b.cy - b.h / 2).toFixed(1)}px`,
+              width: `${b.w.toFixed(1)}px`,
+              height: `${b.h.toFixed(1)}px`,
+              borderRadius: '12px',
+              boxShadow: '0 6px 20px rgba(0, 0, 0, 0.45)',
+              border: '1px solid rgba(0, 0, 0, 0.25)',
+              transform: poppedIn
+                ? 'translate3d(0, 0, 0) scale(1)'
+                : 'translate3d(0, 0, 0) scale(0.88)',
+              opacity: poppedIn ? 1 : 0,
+              transition:
+                'transform 180ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 160ms ease-out',
+              willChange: 'transform, opacity',
+              contain: 'layout style paint',
+            }}
+            className="absolute overflow-hidden bg-white select-none pointer-events-none"
+          >
+            <img
+              src={pageDataUrl}
+              alt="Увеличенное облачко"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              style={{
+                width: `${imgW.toFixed(1)}px`,
+                height: `${imgH.toFixed(1)}px`,
+                maxWidth: 'none',
+                maxHeight: 'none',
+                transform: `translate3d(${(-offsetX).toFixed(1)}px, ${(-offsetY).toFixed(1)}px, 0px)`,
+              }}
+              className="block select-none pointer-events-none"
+            />
+          </div>
+        );
+      })}
     </div>
   );
 };

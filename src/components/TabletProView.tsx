@@ -639,7 +639,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
               return !prev;
             });
           }}
-          className="absolute bottom-14 right-3 z-30 h-9 px-2.5 rounded-xl bg-[#09090D]/80 hover:bg-[#161622] backdrop-blur-md border border-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer"
+          className="absolute bottom-14 right-3 z-30 h-9 px-2.5 rounded-xl bg-[#0B0B10]/92 hover:bg-[#161622] border border-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer"
           title="Увеличить 1.8× (или двойной тап по кадру)"
         >
           {isZoomedIn ? (

@@ -188,6 +188,133 @@ export async function cropPanelFromHighResPage(
   return result;
 }
 
+export interface GpuPageAsset {
+  url: string;
+  width: number;
+  height: number;
+}
+
+const MAX_GPU_PAGE_WIDTH = 1800;
+const MAX_GPU_PAGE_CACHE = 14;
+const gpuPageCache = new Map<string, GpuPageAsset>();
+const gpuPageInFlight = new Map<string, Promise<GpuPageAsset>>();
+
+/**
+ * Synchronous lookup for an already pre-decoded GPU-friendly page texture.
+ * Allows instant first-frame rendering when flipping to a pre-decoded next page.
+ */
+export function getCachedGpuPageAsset(
+  pageDataUrl: string,
+  maxWidth = MAX_GPU_PAGE_WIDTH
+): GpuPageAsset | undefined {
+  const key = `${getImageKey(pageDataUrl)}_w${maxWidth}`;
+  const cached = gpuPageCache.get(key);
+  if (cached) {
+    gpuPageCache.delete(key);
+    gpuPageCache.set(key, cached);
+  }
+  return cached;
+}
+
+/**
+ * Caps oversized comic scans (>1800px wide) to a GPU-friendly resolution (default 1800px wide)
+ * via cached Blob ObjectURL and pre-decodes it (`img.decode()`).
+ * Pages <= 1800px wide are kept untouched at native resolution and pre-decoded in place.
+ */
+export async function getGpuOptimizedPageAsset(
+  pageDataUrl: string,
+  maxWidth = MAX_GPU_PAGE_WIDTH
+): Promise<GpuPageAsset> {
+  const key = `${getImageKey(pageDataUrl)}_w${maxWidth}`;
+  const cached = gpuPageCache.get(key);
+  if (cached) {
+    gpuPageCache.delete(key);
+    gpuPageCache.set(key, cached);
+    return cached;
+  }
+
+  const existingPromise = gpuPageInFlight.get(key);
+  if (existingPromise) return existingPromise;
+
+  const task = (async (): Promise<GpuPageAsset> => {
+    const img = await loadHighResImage(pageDataUrl);
+    const natW = img.naturalWidth || img.width || 900;
+    const natH = img.naturalHeight || img.height || 1350;
+
+    let asset: GpuPageAsset;
+    if (natW <= maxWidth) {
+      asset = {url: pageDataUrl, width: natW, height: natH};
+    } else {
+      const ratio = maxWidth / natW;
+      const outW = Math.max(16, Math.round(natW * ratio));
+      const outH = Math.max(16, Math.round(natH * ratio));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d', {alpha: false});
+
+      if (!ctx) {
+        asset = {url: pageDataUrl, width: natW, height: natH};
+      } else {
+        ctx.fillStyle = '#09090D';
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, outW, outH);
+
+        const url = await new Promise<string>((resolve) => {
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                resolve(URL.createObjectURL(blob));
+              } else {
+                resolve(pageDataUrl);
+              }
+            },
+            'image/jpeg',
+            0.92
+          );
+        });
+
+        await preloadDecodedUrl(url);
+        asset = {url, width: outW, height: outH};
+      }
+    }
+
+    if (gpuPageCache.size >= MAX_GPU_PAGE_CACHE) {
+      const oldestKey = gpuPageCache.keys().next().value;
+      if (oldestKey) {
+        const oldVal = gpuPageCache.get(oldestKey);
+        if (oldVal && oldVal.url.startsWith('blob:')) {
+          URL.revokeObjectURL(oldVal.url);
+        }
+        gpuPageCache.delete(oldestKey);
+      }
+    }
+    gpuPageCache.set(key, asset);
+    return asset;
+  })().finally(() => {
+    gpuPageInFlight.delete(key);
+  });
+
+  gpuPageInFlight.set(key, task);
+  return task;
+}
+
+/**
+ * Warms & pre-decodes the next comic page image in the background so page flips have zero stutter.
+ */
+export function predecodePageImage(
+  pageDataUrl: string | undefined,
+  maxWidth = MAX_GPU_PAGE_WIDTH
+): void {
+  if (!pageDataUrl) return;
+  void getGpuOptimizedPageAsset(pageDataUrl, maxWidth).catch(() => {
+    // Ignore background pre-decode errors
+  });
+}
+
 export async function getPageNaturalDimensions(
   pageDataUrl: string
 ): Promise<{width: number; height: number; aspect: number}> {

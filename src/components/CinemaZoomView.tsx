@@ -13,6 +13,10 @@ import {
 } from '../services/cameraEngine';
 import {BubbleOverlay} from './BubbleOverlay';
 import {InPlaceBubblePopLayer} from './InPlaceBubblePopLayer';
+import {
+  getCachedGpuPageAsset,
+  getGpuOptimizedPageAsset,
+} from '../services/panelCropper';
 import {ZoomOut} from 'lucide-react';
 
 interface CinemaZoomViewProps {
@@ -69,11 +73,24 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     return {w: iw, h: ih};
   });
 
-  const [pageNaturalSize, setPageNaturalSize] = useState<{w: number; h: number}>(
-    () => ({
+  const [gpuAsset, setGpuAsset] = useState<{
+    src: string;
+    w: number;
+    h: number;
+  }>(() => {
+    const cached = getCachedGpuPageAsset(page.dataUrl);
+    if (cached) {
+      return {src: cached.url, w: cached.width, h: cached.height};
+    }
+    return {
+      src: page.dataUrl,
       w: page.width || 1200,
       h: page.height || 1800,
-    })
+    };
+  });
+  const pageNaturalSize = useMemo(
+    () => ({w: gpuAsset.w, h: gpuAsset.h}),
+    [gpuAsset.w, gpuAsset.h]
   );
 
   // Optional on-demand 1.8x manual zoom (double-tap or pinch) centered on tapped natural coordinate
@@ -92,12 +109,41 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     }
   };
 
+  // Resolve GPU-optimized page texture (<= 1800px wide, pre-decoded Blob URL) without blocking transitions
   useEffect(() => {
-    setPageNaturalSize({
+    let cancelled = false;
+    const cached = getCachedGpuPageAsset(page.dataUrl);
+    if (cached) {
+      setGpuAsset({src: cached.url, w: cached.width, h: cached.height});
+      return;
+    }
+
+    setGpuAsset({
+      src: page.dataUrl,
       w: page.width || 1200,
       h: page.height || 1800,
     });
-  }, [page.index, page.width, page.height]);
+
+    getGpuOptimizedPageAsset(page.dataUrl)
+      .then((asset) => {
+        if (!cancelled) {
+          setGpuAsset((prev) =>
+            prev.src === asset.url &&
+            prev.w === asset.width &&
+            prev.h === asset.height
+              ? prev
+              : {src: asset.url, w: asset.width, h: asset.height}
+          );
+        }
+      })
+      .catch(() => {
+        // Keep raw page.dataUrl fallback
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [page.index, page.dataUrl, page.width, page.height]);
 
   // Automatically reset manual zoom and hold state when moving to another panel or page
   useEffect(() => {
@@ -437,22 +483,26 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
             transformOrigin: '50% 50%',
             transition: isDraggingZoom
               ? 'none'
-              : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+              : 'transform 230ms cubic-bezier(0.2, 0.9, 0.25, 1)',
+            willChange: 'transform',
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+            contain: 'layout style paint',
           }}
           className="relative"
         >
           <img
-            src={page.dataUrl}
+            src={gpuAsset.src}
             alt={page.name}
             decoding="async"
             referrerPolicy="no-referrer"
             onLoad={(e) => {
               const img = e.currentTarget;
               if (img.naturalWidth && img.naturalHeight) {
-                setPageNaturalSize((prev) =>
+                setGpuAsset((prev) =>
                   prev.w === img.naturalWidth && prev.h === img.naturalHeight
                     ? prev
-                    : {w: img.naturalWidth, h: img.naturalHeight}
+                    : {...prev, w: img.naturalWidth, h: img.naturalHeight}
                 );
               }
             }}
@@ -465,19 +515,86 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
             className="block pointer-events-none select-none"
           />
 
-          {/* Soft dimming spotlight around active whole panel safe_box */}
-          {showSpotlight && activePanel && (
-            <div
-              style={{
-                top: `${activePanel.safe_box[0] / 10}%`,
-                left: `${activePanel.safe_box[1] / 10}%`,
-                height: `${(activePanel.safe_box[2] - activePanel.safe_box[0]) / 10}%`,
-                width: `${(activePanel.safe_box[3] - activePanel.safe_box[1]) / 10}%`,
-                boxShadow: `0 0 0 2px rgba(251, 191, 36, 0.48), 0 0 0 9999px rgba(9, 9, 13, ${(panelSizeSettings.spotlightDimOpacity / 100).toFixed(2)})`,
-              }}
-              className="absolute z-10 pointer-events-none rounded-md transition-all duration-150"
-            />
-          )}
+          {/* Zero-repaint 4-curtain spotlight mask inside the SAME GPU-transformed stage (NO geometry transition, NO 9999px box-shadow!) */}
+          {showSpotlight && activePanel && (() => {
+            const pTop = (activePanel.safe_box[0] / 1000) * natH;
+            const pLeft = (activePanel.safe_box[1] / 1000) * natW;
+            const pBottom = (activePanel.safe_box[2] / 1000) * natH;
+            const pRight = (activePanel.safe_box[3] / 1000) * natW;
+            const pH = Math.max(1, pBottom - pTop);
+            const pW = Math.max(1, pRight - pLeft);
+            const dimBg = `rgba(9, 9, 13, ${(panelSizeSettings.spotlightDimOpacity / 100).toFixed(2)})`;
+            const bleed = 3000;
+
+            return (
+              <div
+                style={{transition: 'none'}}
+                className="absolute inset-0 z-10 pointer-events-none"
+              >
+                {/* Top curtain */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${-bleed}px`,
+                    right: `${-bleed}px`,
+                    top: `${-bleed}px`,
+                    height: `${(bleed + pTop).toFixed(1)}px`,
+                    backgroundColor: dimBg,
+                    transition: 'none',
+                  }}
+                />
+                {/* Bottom curtain */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${-bleed}px`,
+                    right: `${-bleed}px`,
+                    top: `${pBottom.toFixed(1)}px`,
+                    bottom: `${-bleed}px`,
+                    backgroundColor: dimBg,
+                    transition: 'none',
+                  }}
+                />
+                {/* Left curtain */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${-bleed}px`,
+                    width: `${(bleed + pLeft).toFixed(1)}px`,
+                    top: `${pTop.toFixed(1)}px`,
+                    height: `${pH.toFixed(1)}px`,
+                    backgroundColor: dimBg,
+                    transition: 'none',
+                  }}
+                />
+                {/* Right curtain */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${pRight.toFixed(1)}px`,
+                    right: `${-bleed}px`,
+                    top: `${pTop.toFixed(1)}px`,
+                    height: `${pH.toFixed(1)}px`,
+                    backgroundColor: dimBg,
+                    transition: 'none',
+                  }}
+                />
+                {/* Crisp 2px active panel frame */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: `${pTop.toFixed(1)}px`,
+                    left: `${pLeft.toFixed(1)}px`,
+                    width: `${pW.toFixed(1)}px`,
+                    height: `${pH.toFixed(1)}px`,
+                    border: '2px solid rgba(251, 191, 36, 0.48)',
+                    borderRadius: '4px',
+                    transition: 'none',
+                  }}
+                />
+              </div>
+            );
+          })()}
 
           {/* Optional Beta Russian translation overlays */}
           {betaTranslationEnabled &&
@@ -498,10 +615,10 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
             })}
         </div>
 
-        {/* In-Place Smart Bubble Magnification («Увеличивать мелкие пузыри на месте») */}
+        {/* In-Place Smart Bubble Magnification («Увеличивать мелкие пузыри на месте») — 0ms pure CSS GPU crop */}
         {showInPlaceBubbles && activePanel && (
           <InPlaceBubblePopLayer
-            pageDataUrl={page.dataUrl}
+            pageDataUrl={gpuAsset.src}
             pageNaturalW={natW}
             pageNaturalH={natH}
             stageW={viewportMetrics.w}
@@ -513,6 +630,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
             inPlaceBubbleScale={panelSizeSettings.inPlaceBubbleScale}
             textBoxes={activePanel.text_boxes}
             hiddenByHold={isHoldingHideBubbles}
+            popDelayMs={230}
           />
         )}
       </div>
@@ -525,7 +643,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
             e.stopPropagation();
             setManualZoom(null);
           }}
-          className="fixed bottom-14 right-3 z-30 h-9 px-3 rounded-xl bg-[#09090D]/85 hover:bg-[#161622] backdrop-blur-md border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl cursor-pointer"
+          className="fixed bottom-14 right-3 z-30 h-9 px-3 rounded-xl bg-[#0B0B10]/92 hover:bg-[#161622] border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl cursor-pointer"
         >
           <ZoomOut className="w-3.5 h-3.5" />
           <span>Сброс 1×</span>

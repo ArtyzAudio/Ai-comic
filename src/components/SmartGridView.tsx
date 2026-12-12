@@ -296,7 +296,7 @@ const SmartGridPageSection: React.FC<SmartGridPageSectionProps> = ({
             referrerPolicy="no-referrer"
             className="max-h-[75dvh] max-w-full w-auto h-auto block object-contain rounded-lg bg-[#101015] select-none pointer-events-none"
           />
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#09090D]/90 backdrop-blur-md border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-lg whitespace-nowrap">
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-lg whitespace-nowrap">
             <RefreshCw className="w-3 h-3 animate-spin" />
             <span>Разбираем кадры стр. {page.index + 1}...</span>
           </div>

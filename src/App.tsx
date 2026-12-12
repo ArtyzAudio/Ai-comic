@@ -26,6 +26,7 @@ import {
   setCustomGeminiApiKey,
 } from './services/aiAnalyzer';
 import {resolveTextSafePanels} from './services/panelGeometry';
+import {predecodePageImage} from './services/panelCropper';
 import {
   getActivePresetId,
   loadSavedPanelSizeSettings,
@@ -58,6 +59,7 @@ import {
 
 const MAX_AI_CONCURRENCY = 1;
 const BG_LAUNCH_PACING_MS = 650;
+const USER_NAV_IDLE_YIELD_MS = 1500;
 const MAX_BG_AUTO_RETRIES = 2;
 
 function getDefaultTabletReadingMode(): ReadingMode {
@@ -163,6 +165,11 @@ export default function App() {
     new Map()
   );
   const lastLaunchAtRef = useRef<number>(0);
+  const lastUserNavAtRef = useRef<number>(0);
+
+  const markUserNavigated = useCallback(() => {
+    lastUserNavAtRef.current = Date.now();
+  }, []);
 
   const activeComicRef = useRef<ComicMeta | null>(null);
   activeComicRef.current = activeComic;
@@ -642,10 +649,19 @@ export default function App() {
     if (nextIdx === undefined) return;
 
     const elapsed = Date.now() - lastLaunchAtRef.current;
-    const delayMs = Math.max(0, BG_LAUNCH_PACING_MS - elapsed);
+    const pacingDelay = Math.max(0, BG_LAUNCH_PACING_MS - elapsed);
+    const navElapsed = Date.now() - lastUserNavAtRef.current;
+    const navYieldDelay = Math.max(0, USER_NAV_IDLE_YIELD_MS - navElapsed);
+    const delayMs = Math.max(pacingDelay, navYieldDelay);
 
     const timer = setTimeout(() => {
       if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
+      // Re-check user navigation yield so background canvas JPEG downscaling / IndexedDB
+      // writes never compete with active panel/page transitions
+      if (Date.now() - lastUserNavAtRef.current < USER_NAV_IDLE_YIELD_MS) {
+        setQueueTick((t) => t + 1);
+        return;
+      }
       runPageAnalysis(nextIdx);
       setQueueTick((t) => t + 1);
     }, delayMs);
@@ -679,14 +695,28 @@ export default function App() {
     setQueueTick((t) => t + 1);
   }, []);
 
-  // Persist reading progress
+  // Pre-decode next page image in background after current glide finishes for zero-stutter page flips
+  useEffect(() => {
+    if (!activeComic || pages.length === 0) return;
+    const nextPage = pages[currentPageIndex + 1];
+    if (!nextPage?.dataUrl) return;
+    const timer = setTimeout(() => {
+      predecodePageImage(nextPage.dataUrl);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [activeComic, currentPageIndex, pages]);
+
+  // Debounced reading progress persistence so IndexedDB writes don't compete with panel transitions
   useEffect(() => {
     if (!activeComic) return;
-    updateReadingProgress(
-      activeComic.id,
-      currentPageIndex,
-      Math.max(0, activePanelIndex)
-    );
+    const timer = setTimeout(() => {
+      updateReadingProgress(
+        activeComic.id,
+        currentPageIndex,
+        Math.max(0, activePanelIndex)
+      );
+    }, 450);
+    return () => clearTimeout(timer);
   }, [activeComic, currentPageIndex, activePanelIndex]);
 
   const currentPage: ComicPage | undefined = pages[currentPageIndex];
@@ -707,6 +737,7 @@ export default function App() {
 
   const jumpToPage = useCallback(
     (targetIdx: number, startAtLastPanel = false) => {
+      markUserNavigated();
       const clamped = Math.max(0, Math.min(pages.length - 1, targetIdx));
       const targetPage = pages[clamped];
       const targetPanels = resolveTextSafePanels(
@@ -733,6 +764,7 @@ export default function App() {
 
   // STRICT 1-Click = 1-Whole-Panel Next Navigation (auto-hides HUD for 100% screen height)
   const handleNextPanelOrPage = useCallback(() => {
+    markUserNavigated();
     if (readingMode === 'smart_grid') {
       if (currentPageIndex < pages.length - 1) {
         jumpToPage(currentPageIndex + 1, false);
@@ -766,6 +798,7 @@ export default function App() {
 
   // STRICT 1-Click = 1-Whole-Panel Previous Navigation (auto-hides HUD for 100% screen height)
   const handlePrevPanelOrPage = useCallback(() => {
+    markUserNavigated();
     if (readingMode === 'smart_grid') {
       if (currentPageIndex > 0) {
         jumpToPage(currentPageIndex - 1, false);
@@ -1086,6 +1119,7 @@ export default function App() {
           betaTranslationEnabled={betaTranslationEnabled}
           fontScaleMultiplier={fontScaleMultiplier}
           onSelectPanelIndex={(idx) => {
+            markUserNavigated();
             setActivePanelIndex(idx);
             setHudVisible(false);
             setShowSettingsPopover(false);
@@ -1137,7 +1171,7 @@ export default function App() {
             }`}
           >
             {currentPageError && !isCurrentPageAnalyzing ? (
-              <div className="px-3 py-1.5 rounded-xl bg-rose-950/95 backdrop-blur-md border border-rose-500/50 text-rose-100 text-xs flex items-center gap-2 shadow-2xl">
+              <div className="px-3 py-1.5 rounded-xl bg-rose-950/95 border border-rose-500/50 text-rose-100 text-xs flex items-center gap-2 shadow-2xl">
                 <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                 <span className="truncate max-w-[200px] sm:max-w-xs">
                   {currentPageError}
@@ -1154,7 +1188,7 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <div className="px-3 py-1 rounded-full bg-[#09090D]/90 backdrop-blur-md border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl whitespace-nowrap">
+              <div className="px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl whitespace-nowrap">
                 <RefreshCw className="w-3 h-3 animate-spin text-amber-400" />
                 <span>
                   {betaTranslationEnabled
@@ -1177,7 +1211,7 @@ export default function App() {
               forceSlice: true,
             });
           }}
-          className={`fixed left-3 z-30 mb-safe px-2.5 py-1.5 rounded-lg bg-[#14141F]/88 hover:bg-[#1E1E2E] backdrop-blur-md border border-amber-400/35 hover:border-amber-400/70 text-[11px] font-semibold text-amber-300 flex items-center gap-1.5 shadow-xl transition-all duration-200 cursor-pointer ${
+          className={`fixed left-3 z-30 mb-safe px-2.5 py-1.5 rounded-lg bg-[#14141F]/92 hover:bg-[#1E1E2E] border border-amber-400/35 hover:border-amber-400/70 text-[11px] font-semibold text-amber-300 flex items-center gap-1.5 shadow-xl transition-opacity duration-200 cursor-pointer ${
             hudVisible ? 'bottom-12' : 'bottom-3'
           }`}
           title="Принудительно разбить страницу на отдельные кадры"
@@ -1191,7 +1225,7 @@ export default function App() {
       {showIosFullscreenToast && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 mb-safe max-w-[92vw] sm:max-w-md px-3.5 py-2.5 rounded-2xl bg-[#14141F]/95 backdrop-blur-md border border-amber-400/35 text-xs text-slate-100 shadow-2xl flex items-center gap-2.5"
+          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 mb-safe max-w-[92vw] sm:max-w-md px-3.5 py-2.5 rounded-2xl bg-[#14141F]/96 border border-amber-400/35 text-xs text-slate-100 shadow-2xl flex items-center gap-2.5"
         >
           <span className="leading-snug">
             На iPhone для полного экрана без панели Safari:{' '}
@@ -1220,7 +1254,7 @@ export default function App() {
               e.stopPropagation();
               setHudVisible(true);
             }}
-            className="px-2.5 py-1 rounded-full bg-[#09090D]/80 hover:bg-[#14141F]/95 backdrop-blur-md border border-white/15 text-[11px] font-mono-num font-semibold text-amber-300 shadow-lg cursor-pointer"
+            className="px-2.5 py-1 rounded-full bg-[#0B0B10]/90 hover:bg-[#14141F] border border-white/15 text-[11px] font-mono-num font-semibold text-amber-300 shadow-lg cursor-pointer"
             title="Показать панель управления (H)"
           >
             {compactCornerLabel}
@@ -1232,7 +1266,7 @@ export default function App() {
               setSettingsTab('size');
               setShowSettingsPopover(true);
             }}
-            className="px-2.5 py-1 rounded-full bg-[#09090D]/85 hover:bg-[#14141F]/95 backdrop-blur-md border border-amber-400/40 text-[11px] font-bold text-amber-300 flex items-center gap-1 shadow-lg cursor-pointer"
+            className="px-2.5 py-1 rounded-full bg-[#0B0B10]/92 hover:bg-[#14141F] border border-amber-400/40 text-[11px] font-bold text-amber-300 flex items-center gap-1 shadow-lg cursor-pointer"
             title="Открыть настройки размера кадра"
           >
             <Settings className="w-3 h-3 text-amber-400" />
@@ -1243,10 +1277,10 @@ export default function App() {
               e.stopPropagation();
               void toggleFullscreen();
             }}
-            className={`h-6 w-7 rounded-full backdrop-blur-md border flex items-center justify-center shadow-lg transition-colors cursor-pointer ${
+            className={`h-6 w-7 rounded-full border flex items-center justify-center shadow-lg transition-colors cursor-pointer ${
               isFullscreenActive
                 ? 'bg-amber-400 text-[#09090D] border-amber-300'
-                : 'bg-[#09090D]/85 hover:bg-[#14141F]/95 border-white/20 text-slate-200 hover:text-amber-300'
+                : 'bg-[#0B0B10]/92 hover:bg-[#14141F] border-white/20 text-slate-200 hover:text-amber-300'
             }`}
             title={
               isFullscreenActive
@@ -1268,7 +1302,7 @@ export default function App() {
 
       {/* 4. ULTRA-SLIM AUTO-HIDING FLOATING TOP HUD */}
       <header
-        className={`fixed top-0 left-0 right-0 z-40 pt-safe px-2.5 sm:px-4 py-1 bg-[#09090D]/85 backdrop-blur-xl border-b border-white/10 transition-all duration-200 ${
+        className={`fixed top-0 left-0 right-0 z-40 pt-safe px-2.5 sm:px-4 py-1 bg-[#0B0B10]/94 border-b border-white/10 transition-transform transition-opacity duration-200 ${
           hudVisible
             ? 'translate-y-0 opacity-100'
             : '-translate-y-full opacity-0 pointer-events-none'
@@ -1420,7 +1454,7 @@ export default function App() {
           onTouchStart={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
           onTouchEnd={(e) => e.stopPropagation()}
-          className="fixed bottom-11 left-1/2 -translate-x-1/2 z-50 mb-safe w-[96vw] max-w-2xl max-h-[34dvh] overflow-y-auto rounded-2xl bg-[#121218]/90 backdrop-blur-md border border-white/15 px-3.5 py-2.5 shadow-[0_-10px_40px_rgba(0,0,0,0.85)] space-y-2.5 text-xs"
+          className="fixed bottom-11 left-1/2 -translate-x-1/2 z-50 mb-safe w-[96vw] max-w-2xl max-h-[34dvh] overflow-y-auto rounded-2xl bg-[#121218]/96 border border-white/15 px-3.5 py-2.5 shadow-[0_-10px_40px_rgba(0,0,0,0.85)] space-y-2.5 text-xs"
         >
           {/* Compact Header Row: Title + [Размер | Ещё] Tabs + Close */}
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
@@ -1877,7 +1911,7 @@ export default function App() {
 
       {/* 6. ULTRA-SLIM AUTO-HIDING FLOATING BOTTOM HUD */}
       <footer
-        className={`fixed bottom-0 left-0 right-0 z-40 pb-safe px-2.5 sm:px-4 py-1 bg-[#09090D]/85 backdrop-blur-xl border-t border-white/10 transition-all duration-200 ${
+        className={`fixed bottom-0 left-0 right-0 z-40 pb-safe px-2.5 sm:px-4 py-1 bg-[#0B0B10]/94 border-t border-white/10 transition-transform transition-opacity duration-200 ${
           hudVisible
             ? 'translate-y-0 opacity-100'
             : 'translate-y-full opacity-0 pointer-events-none'
