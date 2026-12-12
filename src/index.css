@@ -19,6 +19,18 @@ body {
   -webkit-user-select: none;
 }
 
+:fullscreen,
+:-webkit-full-screen {
+  background-color: #09090D;
+  width: 100vw;
+  height: 100vh;
+}
+
+::backdrop,
+:-webkit-full-screen::backdrop {
+  background-color: #09090D;
+}
+
 .font-comic {
   font-family: 'Rubik', 'Nunito', 'Manrope', sans-serif;
   letter-spacing: -0.01em;

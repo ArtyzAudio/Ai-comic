@@ -47,6 +47,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
+  Minimize2,
   Pause,
   Play,
   RefreshCw,
@@ -65,6 +66,30 @@ function getDefaultTabletReadingMode(): ReadingMode {
   return window.innerWidth >= 768 && window.innerWidth >= window.innerHeight
     ? 'tablet_pro'
     : 'smart_grid';
+}
+
+function getIsNativeFullscreen(): boolean {
+  if (typeof document === 'undefined') return false;
+  const doc = document as Document & {webkitFullscreenElement?: Element | null};
+  return Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+}
+
+function isStandalonePWA(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & {standalone?: boolean};
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches === true ||
+    Boolean(nav.standalone)
+  );
+}
+
+function isRegularIOSSafariTab(): boolean {
+  if (typeof window === 'undefined' || isStandalonePWA()) return false;
+  const ua = window.navigator.userAgent || '';
+  return (
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1)
+  );
 }
 
 export default function App() {
@@ -88,6 +113,14 @@ export default function App() {
 
   // Clean Cinema HUD & Live-Preview Bottom Settings Sheet states
   const [hudVisible, setHudVisible] = useState(true);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(
+    getIsNativeFullscreen
+  );
+  const [isImmersive, setIsImmersive] = useState(false);
+  const [showIosFullscreenToast, setShowIosFullscreenToast] = useState(false);
+  const iosFullscreenToastShownRef = useRef(false);
+  const iosToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fullscreenRemeasureTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const [showSettingsPopover, setShowSettingsPopover] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'size' | 'more'>('size');
   const [paddingMode, setPaddingMode] = useState<PaddingMode>('normal');
@@ -764,9 +797,137 @@ export default function App() {
     jumpToPage,
   ]);
 
-  // Keyboard shortcuts (ArrowRight/Space -> Next, ArrowLeft -> Prev, H/F -> Fullscreen HUD toggle)
+  // Cross-device native Fullscreen sync + macOS Safari 350ms animation re-measure
   useEffect(() => {
-    if (!activeComic) return;
+    const clearRemeasureTimers = () => {
+      fullscreenRemeasureTimersRef.current.forEach((t) => clearTimeout(t));
+      fullscreenRemeasureTimersRef.current = [];
+    };
+
+    const triggerViewportRemeasure = () => {
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    const handleFullscreenChange = () => {
+      const active = getIsNativeFullscreen();
+      setIsNativeFullscreen(active);
+      if (!active) {
+        setIsImmersive(false);
+      }
+
+      // Immediately re-measure, plus follow-up re-measures at 150ms & 400ms
+      // to handle macOS Safari's ~350ms fullscreen transition animation cleanly.
+      clearRemeasureTimers();
+      triggerViewportRemeasure();
+      fullscreenRemeasureTimersRef.current.push(
+        setTimeout(triggerViewportRemeasure, 150),
+        setTimeout(triggerViewportRemeasure, 400)
+      );
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener(
+      'webkitfullscreenchange',
+      handleFullscreenChange as EventListener
+    );
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener(
+        'webkitfullscreenchange',
+        handleFullscreenChange as EventListener
+      );
+      clearRemeasureTimers();
+      if (iosToastTimerRef.current) {
+        clearTimeout(iosToastTimerRef.current);
+        iosToastTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const toggleImmersiveMode = useCallback((showIosHintIfEligible: boolean) => {
+    setIsImmersive((prev) => {
+      const next = !prev;
+      if (next) {
+        setHudVisible(false);
+        setShowSettingsPopover(false);
+        if (
+          showIosHintIfEligible &&
+          isRegularIOSSafariTab() &&
+          !iosFullscreenToastShownRef.current
+        ) {
+          iosFullscreenToastShownRef.current = true;
+          setShowIosFullscreenToast(true);
+          if (iosToastTimerRef.current) {
+            clearTimeout(iosToastTimerRef.current);
+          }
+          iosToastTimerRef.current = setTimeout(() => {
+            setShowIosFullscreenToast(false);
+          }, 7000);
+        }
+      } else {
+        setHudVisible(true);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const doc = document as Document & {
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const rootEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+
+    // 1. Exit native fullscreen if currently active
+    if (getIsNativeFullscreen()) {
+      try {
+        if (typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+        } else if (typeof doc.webkitExitFullscreen === 'function') {
+          await doc.webkitExitFullscreen();
+        }
+      } catch {
+        // Ignore exit errors
+      }
+      setIsImmersive(false);
+      return;
+    }
+
+    // 2. In standalone PWA mode (iOS Home Screen / Android PWA), toggle Pure Immersion Mode
+    if (isStandalonePWA()) {
+      toggleImmersiveMode(false);
+      return;
+    }
+
+    // 3. Try native Fullscreen API first (macOS Safari, Android Chrome, Desktop browsers)
+    const canRequestNative =
+      typeof rootEl.requestFullscreen === 'function' ||
+      typeof rootEl.webkitRequestFullscreen === 'function';
+
+    if (canRequestNative) {
+      try {
+        if (typeof rootEl.requestFullscreen === 'function') {
+          await rootEl.requestFullscreen();
+        } else if (typeof rootEl.webkitRequestFullscreen === 'function') {
+          await rootEl.webkitRequestFullscreen();
+        }
+        setHudVisible(false);
+        setShowSettingsPopover(false);
+        return;
+      } catch {
+        // Fall through to Pure Immersion Mode fallback (e.g. iOS Safari)
+      }
+    }
+
+    // 4. Fallback for iPhone / iOS Safari regular tab -> Pure Immersion Mode + one-time hint toast
+    toggleImmersiveMode(true);
+  }, [toggleImmersiveMode]);
+
+  // Keyboard shortcuts (ArrowRight/Space -> Next, ArrowLeft -> Prev, F -> Fullscreen, H -> HUD toggle)
+  useEffect(() => {
+    if (!activeComic || showApiKeyModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -783,17 +944,30 @@ export default function App() {
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         handlePrevPanelOrPage();
-      } else if (
-        e.key.toLowerCase() === 'h' ||
-        e.key.toLowerCase() === 'f'
-      ) {
-        setHudVisible((v) => !v);
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        void toggleFullscreen();
+      } else if (e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        if (isImmersive) {
+          setIsImmersive(false);
+          setHudVisible(true);
+        } else {
+          setHudVisible((v) => !v);
+        }
         setShowSettingsPopover(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeComic, handleNextPanelOrPage, handlePrevPanelOrPage]);
+  }, [
+    activeComic,
+    showApiKeyModal,
+    isImmersive,
+    handleNextPanelOrPage,
+    handlePrevPanelOrPage,
+    toggleFullscreen,
+  ]);
 
   const handleToggleReadingDirection = async () => {
     if (!activeComic) return;
@@ -805,15 +979,22 @@ export default function App() {
 
   const handleCloseToLibrary = async () => {
     clearBackgroundTracking();
+    setIsImmersive(false);
     await refreshLibraryList();
     setActiveComic(null);
     setPages([]);
   };
 
   const toggleFullScreenHud = useCallback(() => {
+    if (isImmersive) {
+      setIsImmersive(false);
+      setHudVisible(true);
+      setShowSettingsPopover(false);
+      return;
+    }
     setHudVisible((v) => !v);
     setShowSettingsPopover(false);
-  }, []);
+  }, [isImmersive]);
 
   if (!activeComic || pages.length === 0) {
     return (
@@ -890,9 +1071,10 @@ export default function App() {
   })();
 
   const activePresetId = getActivePresetId(panelSizeSettings);
+  const isFullscreenActive = isNativeFullscreen || isImmersive;
 
   return (
-    <div className="fixed inset-0 w-full h-full bg-[#09090D] text-[#F4F4F6] overflow-hidden select-none">
+    <div className="fixed inset-0 w-full h-[100dvh] bg-[#09090D] text-[#F4F4F6] overflow-hidden select-none">
       {/* 1. FULL-VIEWPORT READING STAGE (100% of screen behind floating HUD) */}
       {readingMode === 'tablet_pro' && currentPage && (
         <TabletProView
@@ -985,7 +1167,7 @@ export default function App() {
         )}
 
       {/* 2b. UNOBTRUSIVE FORCE-SLICE BUTTON ON NON-COVER 1/1 PAGES */}
-      {showForceSliceButton && (
+      {showForceSliceButton && !isImmersive && (
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -1005,8 +1187,28 @@ export default function App() {
         </button>
       )}
 
-      {/* 3. TINY TRANSLUCENT CORNER PILL WHEN HUD IS HIDDEN (Always 100% visible with safe top breathing room) */}
-      {!hudVisible && (
+      {/* 2c. ONE-TIME iOS SAFARI FULLSCREEN HINT TOAST */}
+      {showIosFullscreenToast && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 mb-safe max-w-[92vw] sm:max-w-md px-3.5 py-2.5 rounded-2xl bg-[#14141F]/95 backdrop-blur-md border border-amber-400/35 text-xs text-slate-100 shadow-2xl flex items-center gap-2.5"
+        >
+          <span className="leading-snug">
+            На iPhone для полного экрана без панели Safari:{' '}
+            <strong className="text-amber-300">Поделиться → На экран «Домой»</strong>
+          </span>
+          <button
+            onClick={() => setShowIosFullscreenToast(false)}
+            aria-label="Закрыть подсказку"
+            className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* 3. TINY TRANSLUCENT CORNER PILL WHEN HUD IS HIDDEN (Hidden in Pure Immersion Mode) */}
+      {!hudVisible && !isImmersive && (
         <div
           style={{
             top: 'max(18px, calc(env(safe-area-inset-top, 0px) + 10px))',
@@ -1035,6 +1237,31 @@ export default function App() {
           >
             <Settings className="w-3 h-3 text-amber-400" />
             <span>Размер</span>
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleFullscreen();
+            }}
+            className={`h-6 w-7 rounded-full backdrop-blur-md border flex items-center justify-center shadow-lg transition-colors cursor-pointer ${
+              isFullscreenActive
+                ? 'bg-amber-400 text-[#09090D] border-amber-300'
+                : 'bg-[#09090D]/85 hover:bg-[#14141F]/95 border-white/20 text-slate-200 hover:text-amber-300'
+            }`}
+            title={
+              isFullscreenActive
+                ? 'Выйти из полного экрана (F)'
+                : 'На весь экран (F)'
+            }
+            aria-label={
+              isFullscreenActive ? 'Выйти из полного экрана' : 'На весь экран'
+            }
+          >
+            {isFullscreenActive ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
       )}
@@ -1142,12 +1369,28 @@ export default function App() {
             </button>
 
             <button
-              onClick={toggleFullScreenHud}
-              className="h-8 w-8 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition-colors cursor-pointer shrink-0"
-              title="Полный экран (клавиша H)"
-              aria-label="Полный экран"
+              onClick={() => {
+                void toggleFullscreen();
+              }}
+              className={`h-8 w-8 flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                isFullscreenActive
+                  ? 'bg-amber-400 text-[#09090D] border-amber-300'
+                  : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+              }`}
+              title={
+                isFullscreenActive
+                  ? 'Выйти из полного экрана (F)'
+                  : 'На весь экран (F)'
+              }
+              aria-label={
+                isFullscreenActive ? 'Выйти из полного экрана' : 'На весь экран'
+              }
             >
-              <Maximize2 className="w-3.5 h-3.5" />
+              {isFullscreenActive ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
             </button>
 
             <button
