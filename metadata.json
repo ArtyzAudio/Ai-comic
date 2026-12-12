@@ -1,0 +1,6 @@
+{
+  "name": "ComiX AI",
+  "description": "Интеллектуальная читалка комиксов .CBZ и .CBR с ИИ-распознаванием кадров, умным зумом, вертикальной вебтун-лентой и контекстным переводом на русский язык.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

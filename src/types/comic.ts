@@ -1,0 +1,105 @@
+export type BubbleType = 'speech' | 'thought' | 'narration' | 'sfx' | 'title';
+export type BubbleStyle = 'normal' | 'shout' | 'whisper' | 'caption';
+export type TextBoxKind = 'bubble' | 'caption' | 'title';
+export type ReadingMode = 'tablet_pro' | 'smart_grid' | 'cinema_zoom';
+export type ReadingDirection = 'ltr' | 'rtl';
+export type PaddingMode = 'normal' | 'extra';
+
+export type Box2D = [number, number, number, number]; // [ymin, xmin, ymax, xmax] normalized 0..1000
+
+export interface TextBox {
+  id: string;
+  box_2d: Box2D;
+  kind: TextBoxKind;
+  original_text?: string;
+  russian_text?: string;
+  speaker?: string;
+}
+
+export interface ComicPanel {
+  id: string;
+  /** Normalized [ymin, xmin, ymax, xmax] in range 0..1000 */
+  box_2d: Box2D;
+  /** IDs of text_boxes belonging to this panel */
+  text_ids?: string[];
+  /** True if synthesized during client-side orphan caption recovery */
+  is_orphan_caption?: boolean;
+}
+
+export interface ComicBubble {
+  id: string;
+  panel_id: string;
+  order: number;
+  type: BubbleType;
+  box_2d: Box2D;
+  speaker?: string;
+  original_text: string;
+  russian_text: string;
+  style: BubbleStyle;
+}
+
+export interface ResolvedPanel {
+  id: string;
+  index: number;
+  /** Original AI panel frame */
+  raw_box: Box2D;
+  /** Text-safe expanded & padded box guaranteed not to clip bubbles or gutter captions */
+  safe_box: Box2D;
+  /** All text boxes enclosed in this panel */
+  text_boxes: TextBox[];
+  is_orphan_caption?: boolean;
+  is_splash?: boolean;
+}
+
+export interface PageAnalysis {
+  is_splash?: boolean;
+  text_boxes?: TextBox[];
+  panels: ComicPanel[];
+  /** Legacy or beta Russian translation bubbles */
+  bubbles?: ComicBubble[];
+  page_summary?: string;
+  detected_tone?: string;
+  new_characters?: Array<{original: string; russian: string}>;
+  has_translation?: boolean;
+  /** Schema version (3 = validated splash + auto-healed multi-panel detection) */
+  analysisVersion?: number;
+  /** True when a 1-panel page > 1 has been explicitly verified as a true splash or checked via forceSlice */
+  verifiedSplash?: boolean;
+  analyzedAt: number;
+}
+
+export interface ComicPage {
+  index: number;
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+  width?: number;
+  height?: number;
+  analysis?: PageAnalysis;
+  status?: 'pending' | 'analyzing' | 'done' | 'error';
+  errorMessage?: string;
+}
+
+export interface RollingStoryContext {
+  previousSummary: string;
+  characterGlossary: Record<string, string>;
+  tone: string;
+}
+
+export interface ComicMeta {
+  /** Unique key: `${fileName}_${fileSize}` */
+  id: string;
+  title: string;
+  fileName: string;
+  fileSize: number;
+  pageCount: number;
+  analyzedCount: number;
+  lastPageIndex: number;
+  lastBubbleIndex: number;
+  coverDataUrl: string;
+  readingDirection: ReadingDirection;
+  rollingContext: RollingStoryContext;
+  addedAt: number;
+  updatedAt: number;
+  isDemo?: boolean;
+}
