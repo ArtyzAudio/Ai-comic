@@ -11,6 +11,26 @@ import type {
 export const CURRENT_ANALYSIS_VERSION = 3;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 
+let backendUnavailableDetected = false;
+
+/**
+ * Detects whether the app is running on a static host (e.g. GitHub Pages, Netlify, Vercel,
+ * Cloudflare Pages, or built with GITHUB_PAGES=true) where no Node.js `/api/*` server exists.
+ */
+export function isStaticHostingEnvironment(): boolean {
+  if (backendUnavailableDetected) return true;
+  if (import.meta.env.BASE_URL === '/Ai-comic/') return true;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return (
+    host.endsWith('.github.io') ||
+    host.endsWith('.netlify.app') ||
+    host.endsWith('.vercel.app') ||
+    host.endsWith('.pages.dev') ||
+    window.location.protocol === 'file:'
+  );
+}
+
 export function getCustomGeminiApiKey(): string {
   if (typeof window === 'undefined') return '';
   try {
@@ -432,10 +452,17 @@ async function safeParseBackendJson(
 async function requestPageAnalysisFromBackend(
   payload: PageAnalysisRequestPayload
 ): Promise<Record<string, unknown>> {
-  // If user configured a custom Gemini API key in Settings -> «Ещё», use it directly from the browser!
+  // If user configured a custom Gemini API key (saved in localStorage), call Gemini directly from browser!
   const customKey = getCustomGeminiApiKey();
   if (customKey) {
     return await requestPageAnalysisDirectFromBrowser(customKey, payload);
+  }
+
+  // On static hosting (e.g. GitHub Pages), never call /api/analyze-page to avoid 404s.
+  if (isStaticHostingEnvironment()) {
+    throw new Error(
+      'Не указан Gemini API ключ. Введите бесплатный ключ в «Настройки → Ещё».'
+    );
   }
 
   let lastError = 'Сервер ИИ временно перегружен. Нажмите «Повторить».';
@@ -467,6 +494,7 @@ async function requestPageAnalysisFromBackend(
 
     // If static host returned HTML (e.g. SPA fallback index.html on 200/404), stop retrying immediately
     if (isNonJsonHtml && (response.status === 404 || response.status === 200)) {
+      backendUnavailableDetected = true;
       throw new Error(
         'Сервер /api недоступен (статический хостинг). Добавьте свой бесплатный Gemini API Key в «Настройки → Ещё».'
       );

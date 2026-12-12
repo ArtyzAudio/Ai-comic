@@ -34,13 +34,16 @@ function isValidWasmBinary(buf: ArrayBuffer): boolean {
 }
 
 /**
- * Loads unrar.wasm binary reliably in both Vite dev/preview and production builds.
- * Tries the bundled Vite ?url asset first, then falls back to /unrar.wasm in public/.
+ * Loads unrar.wasm binary reliably in both Vite dev/preview and GitHub Pages/static builds.
+ * Tries the bundled Vite ?url asset first, then falls back to `${import.meta.env.BASE_URL}unrar.wasm`.
  */
 async function loadUnrarWasmBinary(): Promise<ArrayBuffer> {
   if (!cachedWasmBinaryPromise) {
     cachedWasmBinaryPromise = (async () => {
-      const candidateUrls = [unrarWasmAssetUrl, '/unrar.wasm'];
+      const baseUrl = import.meta.env.BASE_URL || './';
+      const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+      const publicUnrarUrl = `${normalizedBase}unrar.wasm`;
+      const candidateUrls = [unrarWasmAssetUrl, publicUnrarUrl];
       for (const url of candidateUrls) {
         try {
           const res = await fetch(url);

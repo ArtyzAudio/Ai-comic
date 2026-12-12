@@ -21,6 +21,7 @@ import {extractFilesToPages} from './services/archiveExtractor';
 import {
   analyzeComicPageWithGemini,
   getCustomGeminiApiKey,
+  isStaticHostingEnvironment,
   isUnverifiedSinglePanelPage,
   setCustomGeminiApiKey,
 } from './services/aiAnalyzer';
@@ -35,6 +36,7 @@ import {
 } from './services/cameraEngine';
 import {exportComicAsCbzBlob, generateDemoComicData} from './services/demoComic';
 import {LibraryScreen} from './components/LibraryScreen';
+import {ApiKeyModal} from './components/ApiKeyModal';
 import {TabletProView} from './components/TabletProView';
 import {SmartGridView} from './components/SmartGridView';
 import {CinemaZoomView} from './components/CinemaZoomView';
@@ -98,12 +100,24 @@ export default function App() {
   const [betaTranslationEnabled, setBetaTranslationEnabled] = useState(false);
   const [fontScaleMultiplier, setFontScaleMultiplier] = useState(1.0);
   /** Optional browser-side Gemini API key (for 100% free static hosting without Node.js backend) */
+  const isStaticHost = useMemo(() => isStaticHostingEnvironment(), []);
   const [customGeminiKeyInput, setCustomGeminiKeyInput] = useState<string>(
     getCustomGeminiApiKey
   );
   const [hasSavedCustomKey, setHasSavedCustomKey] = useState<boolean>(() =>
     Boolean(getCustomGeminiApiKey())
   );
+  const [showApiKeyModal, setShowApiKeyModal] = useState<boolean>(
+    () => isStaticHostingEnvironment() && !getCustomGeminiApiKey()
+  );
+
+  const handleSaveApiKeyFromModal = useCallback((trimmedKey: string) => {
+    setCustomGeminiApiKey(trimmedKey);
+    setCustomGeminiKeyInput(trimmedKey);
+    setHasSavedCustomKey(Boolean(trimmedKey));
+    setShowApiKeyModal(false);
+    setQueueTick((t) => t + 1);
+  }, []);
 
   // Smart Full-Issue Background Processing Queue (strictly 1 page at a time, 650ms pacing)
   const [isQueuePaused, setIsQueuePaused] = useState(false);
@@ -803,18 +817,30 @@ export default function App() {
 
   if (!activeComic || pages.length === 0) {
     return (
-      <LibraryScreen
-        comics={comics}
-        isExtracting={isExtracting}
-        extractionMessage={extractionMessage}
-        errorBanner={errorBanner}
-        onDismissError={() => setErrorBanner(null)}
-        onUploadFiles={handleUploadFiles}
-        onOpenComic={openComicById}
-        onDeleteComic={handleDeleteComic}
-        onLoadDemoComic={handleLoadDemoComic}
-        onDownloadDemoCbz={handleDownloadDemoCbz}
-      />
+      <>
+        <LibraryScreen
+          comics={comics}
+          isExtracting={isExtracting}
+          extractionMessage={extractionMessage}
+          errorBanner={errorBanner}
+          onDismissError={() => setErrorBanner(null)}
+          onUploadFiles={handleUploadFiles}
+          onOpenComic={openComicById}
+          onDeleteComic={handleDeleteComic}
+          onLoadDemoComic={handleLoadDemoComic}
+          onDownloadDemoCbz={handleDownloadDemoCbz}
+          hasApiKey={hasSavedCustomKey}
+          isStaticHost={isStaticHost}
+          onOpenApiKeyModal={() => setShowApiKeyModal(true)}
+        />
+        {showApiKeyModal && (
+          <ApiKeyModal
+            initialValue={customGeminiKeyInput}
+            onSave={handleSaveApiKeyFromModal}
+            onDismiss={() => setShowApiKeyModal(false)}
+          />
+        )}
+      </>
     );
   }
 
@@ -1559,7 +1585,9 @@ export default function App() {
                   >
                     {hasSavedCustomKey
                       ? 'Прямой режим (браузер)'
-                      : 'Сервер /api'}
+                      : isStaticHost
+                        ? 'Нужен API ключ'
+                        : 'Сервер /api'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">

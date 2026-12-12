@@ -11,6 +11,7 @@ import {
   Tablet,
   Layers,
   Eye,
+  KeyRound,
   X,
 } from 'lucide-react';
 
@@ -25,6 +26,9 @@ interface LibraryScreenProps {
   onDeleteComic: (comicId: string) => void;
   onLoadDemoComic: () => void;
   onDownloadDemoCbz: () => void;
+  hasApiKey?: boolean;
+  isStaticHost?: boolean;
+  onOpenApiKeyModal?: () => void;
 }
 
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({
@@ -38,6 +42,9 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   onDeleteComic,
   onLoadDemoComic,
   onDownloadDemoCbz,
+  hasApiKey,
+  isStaticHost,
+  onOpenApiKeyModal,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -109,7 +116,30 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </a>
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {onOpenApiKeyModal && (
+            <button
+              onClick={onOpenApiKeyModal}
+              title={
+                hasApiKey
+                  ? 'Gemini API ключ сохранён (нажмите, чтобы изменить)'
+                  : 'Указать Gemini API ключ'
+              }
+              aria-label="Настройка Gemini API ключа"
+              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                hasApiKey
+                  ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-400/30 text-emerald-300'
+                  : isStaticHost
+                    ? 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/40 text-amber-300'
+                    : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
+              }`}
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">
+                {hasApiKey ? 'API ключ' : 'Ввести ключ'}
+              </span>
+            </button>
+          )}
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={isExtracting}
