@@ -8,7 +8,7 @@ import type {
 } from '../types/comic';
 import {resolveTextSafePanels} from '../services/panelGeometry';
 import {
-  computeWholePanelCamera,
+  computePanelFocusStops,
   type PanelSizeSettings,
 } from '../services/cameraEngine';
 import {
@@ -20,7 +20,9 @@ import {ZoomOut} from 'lucide-react';
 interface SoftStageViewProps {
   page: ComicPage;
   activePanelIndex: number;
+  activeFocusIndex: number;
   peekFullPage: boolean;
+  focusTallPanelText: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -50,7 +52,9 @@ const SOFT_STAGE_DISSOLVE_MS = 360;
 export const SoftStageView: React.FC<SoftStageViewProps> = ({
   page,
   activePanelIndex,
+  activeFocusIndex,
   peekFullPage,
+  focusTallPanelText,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -94,7 +98,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
 
   useEffect(() => {
     setIsZoomed(false);
-  }, [page.index, activePanelIndex, peekFullPage]);
+  }, [page.index, activePanelIndex, activeFocusIndex, peekFullPage]);
 
   useEffect(() => {
     const updateSize = () => {
@@ -162,14 +166,47 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
       ? undefined
       : resolvedPanels[safePanelIndex];
 
-  const activeBox: Box2D = activePanel
-    ? activePanel.safe_box
-    : [0, 0, 1000, 1000];
+  const focusStops = useMemo(
+    () =>
+      computePanelFocusStops({
+        panel: activePanel,
+        allPanelsOnPage: resolvedPanels,
+        totalPanelsOnPage: resolvedPanels.length,
+        stageW: viewportMetrics.w,
+        stageH: viewportMetrics.h,
+        viewportW: viewportMetrics.w,
+        viewportH: viewportMetrics.h,
+        pageNaturalW: pageNaturalSize.w,
+        pageNaturalH: pageNaturalSize.h,
+        readingScale: panelSizeSettings.readingScale,
+        readingDirection,
+        focusTallPanelText,
+      }),
+    [
+      activePanel,
+      resolvedPanels,
+      viewportMetrics.w,
+      viewportMetrics.h,
+      pageNaturalSize.w,
+      pageNaturalSize.h,
+      panelSizeSettings.readingScale,
+      readingDirection,
+      focusTallPanelText,
+    ]
+  );
+
+  const safeFocusIndex = Math.min(
+    Math.max(0, activeFocusIndex),
+    Math.max(0, focusStops.length - 1)
+  );
+  const activeStop = focusStops[safeFocusIndex] || focusStops[0];
+  const activeBox: Box2D = activeStop ? activeStop.focusBox : [0, 0, 1000, 1000];
   const activeBoxKey = activeBox.join('_');
 
   const computeRenderSize = (natW: number, natH: number) => {
-    const cam = computeWholePanelCamera({
+    const stops = computePanelFocusStops({
       panel: activePanel,
+      allPanelsOnPage: resolvedPanels,
       totalPanelsOnPage: resolvedPanels.length,
       stageW: viewportMetrics.w,
       stageH: viewportMetrics.h,
@@ -178,10 +215,15 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
       pageNaturalW: natW,
       pageNaturalH: natH,
       readingScale: panelSizeSettings.readingScale,
+      readingDirection,
+      focusTallPanelText,
     });
+    const st =
+      stops[Math.min(Math.max(0, activeFocusIndex), stops.length - 1)] ||
+      stops[0];
     return {
-      renderW: Math.max(80, cam.renderedPanelW),
-      renderH: Math.max(80, cam.renderedPanelH),
+      renderW: Math.max(80, st.renderedPanelW),
+      renderH: Math.max(80, st.renderedPanelH),
     };
   };
 
@@ -284,17 +326,17 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
     viewportMetrics.h,
   ]);
 
-  // Background pre-crop next panel (panelIndex + 1) into LRU cache so next tap is 0ms instant!
+  // Background pre-crop next focus stop (or next panel) into LRU cache so next tap is 0ms instant!
   useEffect(() => {
-    const nextPanel = resolvedPanels[safePanelIndex + 1];
-    if (!nextPanel) return;
+    const nextStopBox = focusStops[safeFocusIndex + 1]?.focusBox;
+    const nextPanelBox = resolvedPanels[safePanelIndex + 1]?.safe_box;
+    const boxToWarm = nextStopBox || nextPanelBox;
+    if (!boxToWarm) return;
     const timer = window.setTimeout(() => {
-      void cropPanelFromHighResPage(page.dataUrl, nextPanel.safe_box).catch(
-        () => {}
-      );
+      void cropPanelFromHighResPage(page.dataUrl, boxToWarm).catch(() => {});
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [page.dataUrl, resolvedPanels, safePanelIndex]);
+  }, [page.dataUrl, focusStops, safeFocusIndex, resolvedPanels, safePanelIndex]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 1) {

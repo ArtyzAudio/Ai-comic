@@ -10,7 +10,7 @@ import type {
 } from '../types/comic';
 import {resolveTextSafePanels} from '../services/panelGeometry';
 import {
-  computeWholePanelCamera,
+  computePanelFocusStops,
   TRANSITION_SPEED_MS,
   type PanelSizeSettings,
 } from '../services/cameraEngine';
@@ -24,10 +24,14 @@ interface CinemaZoomViewProps {
   page: ComicPage;
   /** -1 = Step 0 clean full page overview, 0..N-1 = resolved panel index */
   activePanelIndex: number;
+  /** 0..M-1 = active dialogue-cluster focus stop inside an oversized panel */
+  activeFocusIndex: number;
   /** True when user taps the subtle thumb-reachable Peek Full Page button */
   peekFullPage: boolean;
   /** Forces 100% zero-pan calm cross-dissolve on all transitions (Anti-Dizziness) */
   reduceMotion: boolean;
+  /** Auto-focus dialogue clusters inside oversized/tall panels */
+  focusTallPanelText: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -131,8 +135,10 @@ const ActivePanelHighlight: React.FC<{
 export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   page,
   activePanelIndex,
+  activeFocusIndex,
   peekFullPage,
   reduceMotion,
+  focusTallPanelText,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -176,6 +182,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     w: number;
     h: number;
     panelIndex: number;
+    focusIndex: number;
   }>(() => {
     const cached = getCachedGpuPageAsset(page.dataUrl);
     return {
@@ -185,6 +192,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       w: cached?.width || page.width || 1200,
       h: cached?.height || page.height || 1800,
       panelIndex: activePanelIndex,
+      focusIndex: activeFocusIndex,
     };
   });
 
@@ -206,7 +214,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   } | null>(null);
   const lastDisplayedPageIndexRef = useRef<number>(page.index);
   const lastDisplayedPanelKeyRef = useRef<string>(
-    `${page.index}:${activePanelIndex}:${peekFullPage ? 1 : 0}`
+    `${page.index}:${activePanelIndex}:${activeFocusIndex}:${peekFullPage ? 1 : 0}`
   );
 
   // Dual pure-GPU highlight layers ON TOP of the Static Dark Veil (zero brightness strobe!)
@@ -278,7 +286,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   useEffect(() => {
     setManualZoom(null);
     setIsDraggingZoom(false);
-  }, [page.index, activePanelIndex, peekFullPage]);
+  }, [page.index, activePanelIndex, activeFocusIndex, peekFullPage]);
 
   useEffect(() => {
     const updateSize = () => {
@@ -311,7 +319,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     const isPageChange = page.index !== lastDisplayedPageIndexRef.current;
-    const panelKey = `${page.index}:${activePanelIndex}:${peekFullPage ? 1 : 0}`;
+    const panelKey = `${page.index}:${activePanelIndex}:${activeFocusIndex}:${peekFullPage ? 1 : 0}`;
     const isPanelChange = panelKey !== lastDisplayedPanelKeyRef.current;
 
     const launchDualCrossfade = (
@@ -340,6 +348,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         w: nextW,
         h: nextH,
         panelIndex: activePanelIndex,
+        focusIndex: activeFocusIndex,
       });
       lastDisplayedPageIndexRef.current = page.index;
       lastDisplayedPanelKeyRef.current = panelKey;
@@ -401,7 +410,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           transitionStyle === 'page_context') &&
         lastCameraRef.current
       ) {
-        // Compute target panel camera to measure screen-space jump distance & zoom delta
+        // Compute target focus stop camera to measure screen-space jump distance & zoom delta
         const nextPanels = resolveTextSafePanels(
           page.analysis,
           paddingMode,
@@ -412,8 +421,9 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           activePanelIndex >= 0 && page.analysis
             ? nextPanels[Math.min(activePanelIndex, nextPanels.length - 1)]
             : undefined;
-        const nextCam = computeWholePanelCamera({
+        const nextStops = computePanelFocusStops({
           panel: nextPanel,
+          allPanelsOnPage: nextPanels,
           totalPanelsOnPage: nextPanels.length,
           stageW: viewportMetrics.w,
           stageH: viewportMetrics.h,
@@ -422,7 +432,12 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           pageNaturalW: displayedPage.w,
           pageNaturalH: displayedPage.h,
           readingScale: panelSizeSettings.readingScale,
+          readingDirection,
+          focusTallPanelText,
         });
+        const nextCam =
+          nextStops[Math.min(Math.max(0, activeFocusIndex), nextStops.length - 1)] ||
+          nextStops[0];
 
         const prevCam = lastCameraRef.current;
         const avgScale = (prevCam.scale + nextCam.scale) / 2;
@@ -438,8 +453,6 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         const deltaDist = Math.hypot(dxScreen, dyScreen) / longSide;
         const scaleRatio = nextCam.scale / Math.max(0.01, prevCam.scale);
 
-        // Long diagonal jump / row return / spread half-page jump / big zoom jump -> calm cross-dissolve (NO vertigo whip-pan!)
-        // Allow smooth glide from Step 0 Full Page -> Panel 1 ONLY if reduceMotion is off and zoom isn't extreme; otherwise dissolve cleanly!
         if (deltaDist >= 0.45 || scaleRatio < 0.78 || scaleRatio > 1.28) {
           shouldDissolve = true;
         }
@@ -467,6 +480,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           ...prev,
           page,
           panelIndex: activePanelIndex,
+          focusIndex: activeFocusIndex,
         }));
       }
     } else {
@@ -474,6 +488,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         ...prev,
         page,
         panelIndex: activePanelIndex,
+        focusIndex: activeFocusIndex,
       }));
     }
 
@@ -481,7 +496,15 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, activePanelIndex, peekFullPage, transitionStyle, reduceMotion]);
+  }, [
+    page,
+    activePanelIndex,
+    activeFocusIndex,
+    peekFullPage,
+    transitionStyle,
+    reduceMotion,
+    focusTallPanelText,
+  ]);
 
   const resolvedPanels: ResolvedPanel[] = useMemo(
     () =>
@@ -521,10 +544,11 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     resolvedPanels,
   ]);
 
-  const camera = useMemo(
+  const focusStops = useMemo(
     () =>
-      computeWholePanelCamera({
+      computePanelFocusStops({
         panel: activePanel,
+        allPanelsOnPage: resolvedPanels,
         totalPanelsOnPage: resolvedPanels.length,
         stageW: viewportMetrics.w,
         stageH: viewportMetrics.h,
@@ -533,16 +557,25 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         pageNaturalW: displayedPage.w,
         pageNaturalH: displayedPage.h,
         readingScale: panelSizeSettings.readingScale,
+        readingDirection,
+        focusTallPanelText,
       }),
     [
       activePanel,
-      resolvedPanels.length,
+      resolvedPanels,
       viewportMetrics,
       displayedPage.w,
       displayedPage.h,
       panelSizeSettings.readingScale,
+      readingDirection,
+      focusTallPanelText,
     ]
   );
+
+  const camera =
+    focusStops[
+      Math.min(Math.max(0, displayedPage.focusIndex), focusStops.length - 1)
+    ] || focusStops[0];
 
   const natW = displayedPage.w;
   const natH = displayedPage.h;

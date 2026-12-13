@@ -228,6 +228,7 @@ STEP-BY-STEP EDITORIAL RULES:
 5. panels: Detect EVERY drawn panel on the page (pay special attention to rows with 3 narrow side-by-side panels and inset panels).
    - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"], story_beat: "6-12 word summary of dialogue/action" }.
    - BORDER-STRADDLING BUBBLES: Ensure EVERY panel's box_2d strictly includes all speech bubbles belonging to that panel without slicing left/right edges. If a speech bubble physically straddles a panel border (overlapping two adjacent panels), include that bubble's ID in text_ids for ANY panel whose border cuts through it so no word is ever left half-cut!
+   - LARGE / FULL-HEIGHT PANELS: On large/full-height panels (like a full-page group shot or tall vertical splash with dialogue), detect EVERY speech bubble/caption inside it in text_boxes and link them in text_ids — and do NOT link bubbles belonging to smaller inset panels to the background panel behind them.
    - story_beat: Write a concise 6–12 word summary of the panel's dialogue/action, explicitly noting sentence bridges (e.g. ends with "--", starts with "--", Q&A, or cause -> effect).
    - Only if is_splash is strictly true, return one panel p1 with box_2d [0, 0, 1000, 1000].
 6. reading_order & order_rationale:

@@ -11,7 +11,7 @@ import {
   type CroppedPanelResult,
 } from '../services/panelCropper';
 import {
-  computeWholePanelCamera,
+  computePanelFocusStops,
   type PanelSizeSettings,
 } from '../services/cameraEngine';
 import {getTranslations, type AppLanguage} from '../i18n';
@@ -20,6 +20,8 @@ import {ZoomIn, ZoomOut} from 'lucide-react';
 interface TabletProViewProps {
   page: ComicPage;
   activePanelIndex: number;
+  activeFocusIndex: number;
+  focusTallPanelText: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -35,6 +37,8 @@ const MANUAL_ZOOM_FACTOR = 1.8;
 export const TabletProView: React.FC<TabletProViewProps> = ({
   page,
   activePanelIndex,
+  activeFocusIndex,
+  focusTallPanelText,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -146,22 +150,59 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   );
   const activePanel = resolvedPanels[safeActiveIdx] || resolvedPanels[0];
 
-  // Automatically reset manual 1.8x zoom smoothly when switching panels or pages
+  // Automatically reset manual 1.8x zoom smoothly when switching panels, focus stops, or pages
   useEffect(() => {
     setIsZoomedIn(false);
     setIsDraggingZoom(false);
     setPanOffset({x: 0, y: 0});
-  }, [page.index, safeActiveIdx]);
+  }, [page.index, safeActiveIdx, activeFocusIndex]);
 
-  // Pre-decoded, DPR-safe high-res canvas crop of the active whole panel
+  // Smart Dialogue-Cluster Focus stops for oversized/tall panels on the right stage
+  const focusStops = useMemo(
+    () =>
+      computePanelFocusStops({
+        panel: activePanel,
+        allPanelsOnPage: resolvedPanels,
+        totalPanelsOnPage: resolvedPanels.length,
+        stageW: stageMetrics.w,
+        stageH: stageMetrics.h,
+        viewportW: stageMetrics.vpW,
+        viewportH: stageMetrics.vpH,
+        pageNaturalW: pageNaturalSize.w,
+        pageNaturalH: pageNaturalSize.h,
+        readingScale: panelSizeSettings.readingScale,
+        readingDirection,
+        focusTallPanelText,
+      }),
+    [
+      activePanel,
+      resolvedPanels,
+      stageMetrics,
+      pageNaturalSize,
+      panelSizeSettings.readingScale,
+      readingDirection,
+      focusTallPanelText,
+    ]
+  );
+
+  const camera =
+    focusStops[
+      Math.min(Math.max(0, activeFocusIndex), Math.max(0, focusStops.length - 1))
+    ] || focusStops[0];
+  const activeCropBox = camera
+    ? camera.focusBox
+    : activePanel?.safe_box || ([0, 0, 1000, 1000] as [number, number, number, number]);
+  const activeCropBoxKey = activeCropBox.join('_');
+
+  // Pre-decoded, DPR-safe high-res canvas crop of the active focus stop (or whole panel)
   useEffect(() => {
     if (!activePanel) return;
     let cancelled = false;
-    cropPanelFromHighResPage(page.dataUrl, activePanel.safe_box)
+    cropPanelFromHighResPage(page.dataUrl, activeCropBox)
       .then((res) => {
         if (!cancelled) {
           setCropped(res);
-          const [ymin, xmin, ymax, xmax] = activePanel.safe_box;
+          const [ymin, xmin, ymax, xmax] = activeCropBox;
           const normW = (xmax - xmin) / 1000;
           const normH = (ymax - ymin) / 1000;
           if (normW > 0.05 && normH > 0.05 && res.width > 40 && res.height > 40) {
@@ -188,7 +229,8 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [page.dataUrl, page.index, activePanel]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page.dataUrl, page.index, activeCropBoxKey]);
 
   useEffect(() => {
     return () => {
@@ -197,29 +239,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
       }
     };
   }, []);
-
-  // Whole-panel fit with Smart Visual-Balance Sizing (1 click = 1 whole panel)
-  const camera = useMemo(
-    () =>
-      computeWholePanelCamera({
-        panel: activePanel,
-        totalPanelsOnPage: resolvedPanels.length,
-        stageW: stageMetrics.w,
-        stageH: stageMetrics.h,
-        viewportW: stageMetrics.vpW,
-        viewportH: stageMetrics.vpH,
-        pageNaturalW: pageNaturalSize.w,
-        pageNaturalH: pageNaturalSize.h,
-        readingScale: panelSizeSettings.readingScale,
-      }),
-    [
-      activePanel,
-      resolvedPanels.length,
-      stageMetrics,
-      pageNaturalSize,
-      panelSizeSettings.readingScale,
-    ]
-  );
 
   const clampPan = (px: number, py: number) => {
     const maxPanX = Math.max(

@@ -30,8 +30,12 @@ import {
   setCustomGeminiApiKey,
 } from './services/aiAnalyzer';
 import {resolveTextSafePanels} from './services/panelGeometry';
-import {predecodePageImage} from './services/panelCropper';
 import {
+  getPageNaturalDimensions,
+  predecodePageImage,
+} from './services/panelCropper';
+import {
+  computePanelFocusStops,
   getActivePresetId,
   loadSavedPanelSizeSettings,
   loadSavedReaderRegime,
@@ -158,6 +162,17 @@ export default function App() {
 
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [activePanelIndex, setActivePanelIndex] = useState(0); // -1 = full page overview in Cinema Zoom
+  const [activeFocusIndex, setActiveFocusIndex] = useState(0); // 0..M-1 = dialogue-cluster focus stop inside tall panel
+  const [viewportDims, setViewportDims] = useState<{w: number; h: number}>(
+    () => ({
+      w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+      h: typeof window !== 'undefined' ? window.innerHeight : 800,
+    })
+  );
+  const [currentPageDims, setCurrentPageDims] = useState<{
+    w: number;
+    h: number;
+  }>({w: 1200, h: 1800});
   const [gridAnchorPage, setGridAnchorPage] = useState(0);
   const [gridJumpNonce, setGridJumpNonce] = useState(0);
 
@@ -339,6 +354,7 @@ export default function App() {
       setGridAnchorPage(startPage);
       setGridJumpNonce((n) => n + 1);
       setActivePanelIndex(initialPanelIdx);
+      setActiveFocusIndex(0);
       setHudVisible(true);
       setShowSettingsPopover(false);
       setIsQueuePaused(false);
@@ -781,9 +797,40 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [activeComic, currentPageIndex, activePanelIndex]);
 
+  // Track live viewport dimensions for exact focus-stop synchronization with reader views
+  useEffect(() => {
+    const onResize = () => {
+      setViewportDims({w: window.innerWidth, h: window.innerHeight});
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, []);
+
   const currentPage: ComicPage | undefined = pages[currentPageIndex];
   const currentReadingDir: ReadingDirection =
     activeComic?.readingDirection || 'ltr';
+
+  // Measure current page natural dimensions so tall-panel focus stops match views 1:1
+  useEffect(() => {
+    if (!currentPage?.dataUrl) return;
+    if (currentPage.width && currentPage.height) {
+      setCurrentPageDims({w: currentPage.width, h: currentPage.height});
+      return;
+    }
+    let cancelled = false;
+    getPageNaturalDimensions(currentPage.dataUrl)
+      .then((dims) => {
+        if (!cancelled) setCurrentPageDims({w: dims.width, h: dims.height});
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage?.dataUrl, currentPage?.width, currentPage?.height]);
 
   const currentResolvedPanels = useMemo(
     () =>
@@ -791,14 +838,12 @@ export default function App() {
         currentPage?.analysis,
         paddingMode,
         currentReadingDir,
-        currentPage
-          ? {width: currentPage.width, height: currentPage.height}
-          : undefined
+        {width: currentPageDims.w, height: currentPageDims.h}
       ),
     [
       currentPage?.analysis,
-      currentPage?.width,
-      currentPage?.height,
+      currentPageDims.w,
+      currentPageDims.h,
       paddingMode,
       currentReadingDir,
     ]
@@ -806,16 +851,83 @@ export default function App() {
 
   const totalPanelsOnPage = currentResolvedPanels.length;
 
+  const getFocusStopCountForPanel = useCallback(
+    (
+      panelIdx: number,
+      panelsList: typeof currentResolvedPanels,
+      natW: number,
+      natH: number
+    ): number => {
+      if (panelIdx < 0 || panelsList.length <= 1) return 1;
+      const targetPanel = panelsList[Math.min(panelIdx, panelsList.length - 1)];
+      if (!targetPanel) return 1;
+      const stageW =
+        readingMode === 'tablet_pro' && viewportDims.w >= 768
+          ? Math.round(viewportDims.w * 0.58)
+          : viewportDims.w;
+      const stops = computePanelFocusStops({
+        panel: targetPanel,
+        allPanelsOnPage: panelsList,
+        totalPanelsOnPage: panelsList.length,
+        stageW,
+        stageH: viewportDims.h,
+        viewportW: viewportDims.w,
+        viewportH: viewportDims.h,
+        pageNaturalW: natW,
+        pageNaturalH: natH,
+        readingScale: panelSizeSettings.readingScale,
+        readingDirection: currentReadingDir,
+        focusTallPanelText: readerRegime.focusTallPanelText,
+      });
+      return Math.max(1, stops.length);
+    },
+    [
+      readingMode,
+      viewportDims.w,
+      viewportDims.h,
+      panelSizeSettings.readingScale,
+      currentReadingDir,
+      readerRegime.focusTallPanelText,
+    ]
+  );
+
+  const currentPanelFocusCount = useMemo(
+    () =>
+      getFocusStopCountForPanel(
+        activePanelIndex,
+        currentResolvedPanels,
+        currentPageDims.w,
+        currentPageDims.h
+      ),
+    [
+      getFocusStopCountForPanel,
+      activePanelIndex,
+      currentResolvedPanels,
+      currentPageDims.w,
+      currentPageDims.h,
+    ]
+  );
+
+  // Clamp activeFocusIndex if viewport/settings reduce stop count
+  useEffect(() => {
+    if (activeFocusIndex >= currentPanelFocusCount) {
+      setActiveFocusIndex(Math.max(0, currentPanelFocusCount - 1));
+    }
+  }, [activeFocusIndex, currentPanelFocusCount]);
+
   const jumpToPage = useCallback(
     (targetIdx: number, startAtLastPanel = false) => {
       markUserNavigated();
       setPeekFullPage(false);
       const clamped = Math.max(0, Math.min(pages.length - 1, targetIdx));
       const targetPage = pages[clamped];
+      const targetW = targetPage?.width || 1200;
+      const targetH = targetPage?.height || 1800;
       const targetPanels = resolveTextSafePanels(
         targetPage?.analysis,
         paddingMode,
-        currentReadingDir
+        currentReadingDir,
+        {width: targetW, height: targetH}
       );
 
       setCurrentPageIndex(clamped);
@@ -823,15 +935,25 @@ export default function App() {
       setGridJumpNonce((n) => n + 1);
 
       if (startAtLastPanel) {
-        setActivePanelIndex(Math.max(0, targetPanels.length - 1));
+        const lastPanelIdx = Math.max(0, targetPanels.length - 1);
+        const lastStops = getFocusStopCountForPanel(
+          lastPanelIdx,
+          targetPanels,
+          targetW,
+          targetH
+        );
+        setActivePanelIndex(lastPanelIdx);
+        setActiveFocusIndex(Math.max(0, lastStops - 1));
       } else if (
         readingMode === 'cinema_zoom' &&
         showFullPageFirst &&
         targetPanels.length > 1
       ) {
         setActivePanelIndex(-1);
+        setActiveFocusIndex(0);
       } else {
         setActivePanelIndex(0);
+        setActiveFocusIndex(0);
       }
       setQueueTick((t) => t + 1);
     },
@@ -842,10 +964,11 @@ export default function App() {
       currentReadingDir,
       readingMode,
       showFullPageFirst,
+      getFocusStopCountForPanel,
     ]
   );
 
-  // STRICT 1-Click = 1-Whole-Panel Next Navigation (auto-hides HUD for 100% screen height)
+  // STRICT 1-Click Navigation (steps cleanly through tall-panel focus stops when >1, otherwise 1 whole panel)
   const handleNextPanelOrPage = useCallback(() => {
     markUserNavigated();
     setPeekFullPage(false);
@@ -864,14 +987,24 @@ export default function App() {
       return;
     }
 
-    // Smoothly auto-hide HUD when stepping through panels
     setHudVisible(false);
     setShowSettingsPopover(false);
+
+    // Step through dialogue-cluster focus stops inside an oversized/tall panel
+    if (
+      currentPage?.analysis &&
+      activePanelIndex >= 0 &&
+      activeFocusIndex < currentPanelFocusCount - 1
+    ) {
+      setActiveFocusIndex((prev) => prev + 1);
+      return;
+    }
 
     // On 1-panel splash/cover pages, advance directly to next page (no duplicate tap)
     if (currentPage?.analysis && totalPanelsOnPage > 1) {
       if (activePanelIndex < totalPanelsOnPage - 1) {
         setActivePanelIndex((prev) => prev + 1);
+        setActiveFocusIndex(0);
         return;
       }
     }
@@ -886,12 +1019,14 @@ export default function App() {
     currentPage?.analysis,
     totalPanelsOnPage,
     activePanelIndex,
+    activeFocusIndex,
+    currentPanelFocusCount,
     currentPageIndex,
     pages.length,
     jumpToPage,
   ]);
 
-  // STRICT 1-Click = 1-Whole-Panel Previous Navigation (auto-hides HUD for 100% screen height)
+  // STRICT 1-Click Previous Navigation (steps backward cleanly through focus stops and panels)
   const handlePrevPanelOrPage = useCallback(() => {
     markUserNavigated();
     setPeekFullPage(false);
@@ -910,9 +1045,14 @@ export default function App() {
       return;
     }
 
-    // Smoothly auto-hide HUD when stepping through panels
     setHudVisible(false);
     setShowSettingsPopover(false);
+
+    // Step backward inside a multi-stop tall panel first
+    if (currentPage?.analysis && activePanelIndex >= 0 && activeFocusIndex > 0) {
+      setActiveFocusIndex((prev) => prev - 1);
+      return;
+    }
 
     const minIndex =
       readingMode === 'cinema_zoom' &&
@@ -921,8 +1061,23 @@ export default function App() {
         ? -1
         : 0;
 
-    if (currentPage?.analysis && totalPanelsOnPage > 1 && activePanelIndex > minIndex) {
-      setActivePanelIndex((prev) => prev - 1);
+    if (
+      currentPage?.analysis &&
+      totalPanelsOnPage > 1 &&
+      activePanelIndex > minIndex
+    ) {
+      const prevPanelIdx = activePanelIndex - 1;
+      const prevStops =
+        prevPanelIdx >= 0
+          ? getFocusStopCountForPanel(
+              prevPanelIdx,
+              currentResolvedPanels,
+              currentPageDims.w,
+              currentPageDims.h
+            )
+          : 1;
+      setActivePanelIndex(prevPanelIdx);
+      setActiveFocusIndex(Math.max(0, prevStops - 1));
       return;
     }
 
@@ -937,7 +1092,12 @@ export default function App() {
     currentPage?.analysis,
     totalPanelsOnPage,
     activePanelIndex,
+    activeFocusIndex,
     currentPageIndex,
+    currentResolvedPanels,
+    currentPageDims.w,
+    currentPageDims.h,
+    getFocusStopCountForPanel,
     jumpToPage,
   ]);
 
@@ -1198,6 +1358,14 @@ export default function App() {
   const isPageOnlyMode =
     readingMode === 'smart_grid' || readingMode === 'full_page';
 
+  const focusSuffix =
+    !isPageOnlyMode &&
+    !peekFullPage &&
+    activePanelIndex >= 0 &&
+    currentPanelFocusCount > 1
+      ? ` · ${Math.min(activeFocusIndex + 1, currentPanelFocusCount)}/${currentPanelFocusCount}`
+      : '';
+
   const panelProgressLabel = (() => {
     if (isPageOnlyMode || !currentPage?.analysis) {
       return tr.pageOnlyBadge(currentPageIndex + 1, pages.length);
@@ -1206,22 +1374,22 @@ export default function App() {
       return tr.pageFullBadge(currentPageIndex + 1, pages.length);
     }
     const clampedNum = Math.min(activePanelIndex + 1, totalPanelsOnPage);
-    return tr.pagePanelBadge(
+    return `${tr.pagePanelBadge(
       currentPageIndex + 1,
       pages.length,
       clampedNum,
       totalPanelsOnPage
-    );
+    )}${focusSuffix}`;
   })();
 
   const compactCornerLabel = (() => {
     if (!isPageOnlyMode && currentPage?.analysis && activePanelIndex >= 0) {
       const clampedNum = Math.min(activePanelIndex + 1, totalPanelsOnPage);
-      return tr.compactPagePanelBadge(
+      return `${tr.compactPagePanelBadge(
         currentPageIndex + 1,
         clampedNum,
         totalPanelsOnPage
-      );
+      )}${focusSuffix}`;
     }
     return tr.pageOnlyBadge(currentPageIndex + 1, pages.length);
   })();
@@ -1308,8 +1476,10 @@ export default function App() {
         <CinemaZoomView
           page={currentPage}
           activePanelIndex={activePanelIndex}
+          activeFocusIndex={activeFocusIndex}
           peekFullPage={peekFullPage}
           reduceMotion={readerRegime.reduceMotion}
+          focusTallPanelText={readerRegime.focusTallPanelText}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1326,7 +1496,9 @@ export default function App() {
         <SoftStageView
           page={currentPage}
           activePanelIndex={Math.max(0, activePanelIndex)}
+          activeFocusIndex={activeFocusIndex}
           peekFullPage={peekFullPage}
+          focusTallPanelText={readerRegime.focusTallPanelText}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1341,6 +1513,8 @@ export default function App() {
         <TabletProView
           page={currentPage}
           activePanelIndex={Math.max(0, activePanelIndex)}
+          activeFocusIndex={activeFocusIndex}
+          focusTallPanelText={readerRegime.focusTallPanelText}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1349,6 +1523,7 @@ export default function App() {
             markUserNavigated();
             setPeekFullPage(false);
             setActivePanelIndex(idx);
+            setActiveFocusIndex(0);
             setHudVisible(false);
             setShowSettingsPopover(false);
           }}
@@ -1811,30 +1986,57 @@ export default function App() {
                 </div>
               )}
 
-              {/* Reduce Motion (Anti-Dizziness) toggle */}
-              <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-slate-200 font-semibold text-xs">
-                    {tr.reduceMotionLabel}
+              {/* Focus Text in Tall Panels + Reduce Motion toggles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-slate-200 font-semibold text-xs">
+                      {tr.focusTallPanelTextLabel}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {tr.focusTallPanelTextHint}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    {tr.reduceMotionHint}
-                  </div>
+                  <button
+                    onClick={() =>
+                      updateReaderRegime({
+                        focusTallPanelText: !readerRegime.focusTallPanelText,
+                      })
+                    }
+                    className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                      readerRegime.focusTallPanelText
+                        ? 'bg-amber-400 text-[#09090D]'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {readerRegime.focusTallPanelText ? tr.on : tr.off}
+                  </button>
                 </div>
-                <button
-                  onClick={() =>
-                    updateReaderRegime({
-                      reduceMotion: !readerRegime.reduceMotion,
-                    })
-                  }
-                  className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
-                    readerRegime.reduceMotion
-                      ? 'bg-amber-400 text-[#09090D]'
-                      : 'bg-white/10 text-slate-300'
-                  }`}
-                >
-                  {readerRegime.reduceMotion ? tr.on : tr.off}
-                </button>
+
+                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-slate-200 font-semibold text-xs">
+                      {tr.reduceMotionLabel}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {tr.reduceMotionHint}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      updateReaderRegime({
+                        reduceMotion: !readerRegime.reduceMotion,
+                      })
+                    }
+                    className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                      readerRegime.reduceMotion
+                        ? 'bg-amber-400 text-[#09090D]'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {readerRegime.reduceMotion ? tr.on : tr.off}
+                  </button>
+                </div>
               </div>
 
               {/* Full Page 2-Page Spread option */}

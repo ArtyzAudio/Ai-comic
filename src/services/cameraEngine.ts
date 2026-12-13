@@ -1,7 +1,10 @@
 import type {
+  Box2D,
   CinemaTransitionStyle,
+  ReadingDirection,
   ReadingMode,
   ResolvedPanel,
+  TextBox,
   ThumbButtonSide,
   TransitionSpeed,
 } from '../types/comic';
@@ -28,6 +31,8 @@ export interface ReaderRegimeSettings {
   thumbButtonSide: ThumbButtonSide;
   /** Forces 100% zero-pan calm cross-dissolve on all panel transitions (Anti-Dizziness) */
   reduceMotion: boolean;
+  /** Auto-focus dialogue clusters inside oversized/tall panels (ON by default) */
+  focusTallPanelText: boolean;
 }
 
 export const PANEL_SIZE_SETTINGS_STORAGE_KEY =
@@ -130,6 +135,7 @@ export function loadSavedReaderRegime(): ReaderRegimeSettings {
     showFullPageFirst: true,
     thumbButtonSide: 'right',
     reduceMotion: false,
+    focusTallPanelText: true,
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -159,6 +165,10 @@ export function loadSavedReaderRegime(): ReaderRegimeSettings {
           ? parsed.thumbButtonSide
           : fallback.thumbButtonSide,
       reduceMotion: Boolean(parsed.reduceMotion),
+      focusTallPanelText:
+        parsed.focusTallPanelText !== undefined
+          ? Boolean(parsed.focusTallPanelText)
+          : fallback.focusTallPanelText,
     };
   } catch {
     return fallback;
@@ -302,4 +312,332 @@ export function computeWholePanelCamera(
     renderedPanelH: panelH * finalScale,
     isFullPage: false,
   };
+}
+
+export interface PanelFocusStop {
+  /** Normalized 0..1000 framing box inside panel.safe_box */
+  focusBox: Box2D;
+  centerX: number;
+  centerY: number;
+  scale: number;
+  renderedPageW: number;
+  renderedPageH: number;
+  renderedPanelW: number;
+  renderedPanelH: number;
+  isFullPage: boolean;
+}
+
+export interface ComputePanelFocusStopsParams extends ComputeWholePanelCameraParams {
+  allPanelsOnPage: ResolvedPanel[];
+  readingDirection: ReadingDirection;
+  focusTallPanelText: boolean;
+}
+
+function normBoxArea(b: Box2D): number {
+  return Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+}
+
+function unionNormBox(a: Box2D, b: Box2D): Box2D {
+  return [
+    Math.min(a[0], b[0]),
+    Math.min(a[1], b[1]),
+    Math.max(a[2], b[2]),
+    Math.max(a[3], b[3]),
+  ];
+}
+
+function sortTextBoxesReadingOrder(
+  boxes: TextBox[],
+  direction: ReadingDirection
+): TextBox[] {
+  if (boxes.length <= 1) return [...boxes];
+  const byTop = [...boxes].sort((a, b) => a.box_2d[0] - b.box_2d[0]);
+  const rows: TextBox[][] = [];
+
+  for (const tb of byTop) {
+    const [ymin, , ymax] = tb.box_2d;
+    const h = Math.max(1, ymax - ymin);
+    let placed = false;
+    for (const row of rows) {
+      const rTop = Math.min(...row.map((r) => r.box_2d[0]));
+      const rBot = Math.max(...row.map((r) => r.box_2d[2]));
+      const rH = Math.max(1, rBot - rTop);
+      const vOv = Math.max(0, Math.min(ymax, rBot) - Math.max(ymin, rTop));
+      if (vOv / Math.min(h, rH) >= 0.35) {
+        row.push(tb);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) rows.push([tb]);
+  }
+
+  rows.sort(
+    (ra, rb) =>
+      Math.min(...ra.map((r) => r.box_2d[0])) -
+      Math.min(...rb.map((r) => r.box_2d[0]))
+  );
+
+  const out: TextBox[] = [];
+  for (const row of rows) {
+    row.sort((a, b) => {
+      const ax = (a.box_2d[1] + a.box_2d[3]) / 2;
+      const bx = (b.box_2d[1] + b.box_2d[3]) / 2;
+      return direction === 'rtl' ? bx - ax : ax - bx;
+    });
+    out.push(...row);
+  }
+  return out;
+}
+
+/**
+ * Smart Dialogue-Cluster Focus for Oversized/Tall Panels:
+ * - Strictly keeps 1 single whole-panel stop whenever `fitViewportScale >= idealScale * 0.78`,
+ *   OR the panel has no own text_boxes, OR `focusTallPanelText` is disabled.
+ * - Excludes any text_box whose center falls inside a smaller overlapping inset panel.
+ * - Greedily groups nearby dialogue bubbles into 1–3 comfortable focus stops with generous
+ *   character + artwork framing clamped strictly inside `panel.safe_box`.
+ */
+export function computePanelFocusStops(
+  params: ComputePanelFocusStopsParams
+): PanelFocusStop[] {
+  const {
+    panel,
+    allPanelsOnPage,
+    totalPanelsOnPage,
+    stageW,
+    stageH,
+    viewportW,
+    viewportH,
+    pageNaturalW,
+    pageNaturalH,
+    readingScale,
+    readingDirection,
+    focusTallPanelText,
+  } = params;
+
+  const baseCam = computeWholePanelCamera(params);
+  const wholeStop: PanelFocusStop = {
+    focusBox: panel && !baseCam.isFullPage ? panel.safe_box : [0, 0, 1000, 1000],
+    centerX: baseCam.centerX,
+    centerY: baseCam.centerY,
+    scale: baseCam.scale,
+    renderedPageW: baseCam.renderedPageW,
+    renderedPageH: baseCam.renderedPageH,
+    renderedPanelW: baseCam.renderedPanelW,
+    renderedPanelH: baseCam.renderedPanelH,
+    isFullPage: baseCam.isFullPage,
+  };
+
+  if (!focusTallPanelText || !panel || baseCam.isFullPage) {
+    return [wholeStop];
+  }
+
+  const safeStageW = Math.max(220, stageW);
+  const safeStageH = Math.max(220, stageH);
+  const vpW = Math.max(220, viewportW || safeStageW);
+  const vpH = Math.max(220, viewportH || safeStageH);
+  const pageNaturalWidth = Math.max(100, pageNaturalW);
+  const pageNaturalHeight = Math.max(100, pageNaturalH);
+
+  const [pYmin, pXmin, pYmax, pXmax] = panel.safe_box;
+  const panelNormW = Math.max(20, pXmax - pXmin);
+  const panelNormH = Math.max(20, pYmax - pYmin);
+  const panelW = (panelNormW / 1000) * pageNaturalWidth;
+  const panelH = (panelNormH / 1000) * pageNaturalHeight;
+
+  const referenceLongSide = Math.max(vpW, vpH);
+  const targetPageHeightPx =
+    referenceLongSide * (clampNum(readingScale, 70, 190) / 100);
+  const idealScale = targetPageHeightPx / pageNaturalHeight;
+  const fitViewportScale = Math.min(
+    (safeStageW * 0.94) / panelW,
+    (safeStageH * 0.92) / panelH
+  );
+
+  // STRICT trigger: never split normal panels whose whole-panel fit is already >= 78% of idealScale
+  if (fitViewportScale >= idealScale * 0.78) {
+    return [wholeStop];
+  }
+
+  // Collect panel's OWN text_boxes, strictly excluding any text_box whose center falls inside
+  // a smaller overlapping inset panel on the same page!
+  const panelArea = normBoxArea(panel.raw_box);
+  const smallerInsets = allPanelsOnPage.filter(
+    (other) =>
+      other.id !== panel.id &&
+      !other.is_splash &&
+      normBoxArea(other.raw_box) < panelArea * 0.85
+  );
+
+  const ownTextBoxes = (panel.text_boxes || []).filter((tb) => {
+    const cx = (tb.box_2d[1] + tb.box_2d[3]) / 2;
+    const cy = (tb.box_2d[0] + tb.box_2d[2]) / 2;
+    for (const inset of smallerInsets) {
+      const [iy1, ix1, iy2, ix2] = inset.raw_box;
+      if (cx >= ix1 && cx <= ix2 && cy >= iy1 && cy <= iy2) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (ownTextBoxes.length === 0) {
+    return [wholeStop];
+  }
+
+  // Comfortable reading viewport size in normalized 0..1000 page coordinates at idealScale * 0.95
+  const targetScale = idealScale * 0.95;
+  const winW = Math.min(
+    panelNormW,
+    ((safeStageW * 0.88) / Math.max(0.05, targetScale) / pageNaturalWidth) * 1000
+  );
+  const winH = Math.min(
+    panelNormH,
+    ((safeStageH * 0.84) / Math.max(0.05, targetScale) / pageNaturalHeight) *
+      1000
+  );
+
+  const maxClusterW = winW * 0.85;
+  const maxClusterH = winH * 0.8;
+
+  const sortedBoxes = sortTextBoxesReadingOrder(ownTextBoxes, readingDirection);
+
+  // Greedy clustering of consecutive text_boxes
+  const clusters: Box2D[] = [];
+  for (const tb of sortedBoxes) {
+    const tbBox = tb.box_2d;
+    if (clusters.length === 0) {
+      clusters.push([...tbBox] as Box2D);
+      continue;
+    }
+    const current = clusters[clusters.length - 1];
+    const merged = unionNormBox(current, tbBox);
+    const mW = merged[3] - merged[1];
+    const mH = merged[2] - merged[0];
+    if (mW <= maxClusterW && mH <= maxClusterH) {
+      clusters[clusters.length - 1] = merged;
+    } else {
+      clusters.push([...tbBox] as Box2D);
+    }
+  }
+
+  // Cap at max 3 clusters by merging the two closest clusters spatially/vertically
+  while (clusters.length > 3) {
+    let bestI = 0;
+    let bestJ = 1;
+    let bestDist = Infinity;
+    for (let i = 0; i < clusters.length; i++) {
+      const ci = clusters[i];
+      const cix = (ci[1] + ci[3]) / 2;
+      const ciy = (ci[0] + ci[2]) / 2;
+      for (let j = i + 1; j < clusters.length; j++) {
+        const cj = clusters[j];
+        const cjx = (cj[1] + cj[3]) / 2;
+        const cjy = (cj[0] + cj[2]) / 2;
+        const dist = Math.hypot((cjx - cix) * 0.7, cjy - ciy);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestI = i;
+          bestJ = j;
+        }
+      }
+    }
+    clusters[bestI] = unionNormBox(clusters[bestI], clusters[bestJ]);
+    clusters.splice(bestJ, 1);
+  }
+
+  const panelCy = (pYmin + pYmax) / 2;
+  const padMargin = 16;
+
+  return clusters.map((clusterBox): PanelFocusStop => {
+    // Expand cluster generously up to winW x winH inside panel.safe_box,
+    // biasing vertically slightly toward panelCy so the speaking character stays framed with the text!
+    const cYmin = Math.max(pYmin, clusterBox[0] - padMargin);
+    const cXmin = Math.max(pXmin, clusterBox[1] - padMargin);
+    const cYmax = Math.min(pYmax, clusterBox[2] + padMargin);
+    const cXmax = Math.min(pXmax, clusterBox[3] + padMargin);
+
+    const cW = Math.max(20, cXmax - cXmin);
+    const cH = Math.max(20, cYmax - cYmin);
+    const cCx = (cXmin + cXmax) / 2;
+    const cCy = (cYmin + cYmax) / 2;
+
+    const desiredW = Math.min(panelNormW, Math.max(cW, winW));
+    const desiredH = Math.min(panelNormH, Math.max(cH, winH));
+
+    // Bias vertical center gently toward panel visual center (max 28% of extra vertical slack)
+    const extraH = Math.max(0, desiredH - cH);
+    const dirToArt = Math.sign(panelCy - cCy);
+    const biasedCy = cCy + dirToArt * Math.min(Math.abs(panelCy - cCy) * 0.45, extraH * 0.32);
+
+    let fXmin = cCx - desiredW / 2;
+    let fXmax = cCx + desiredW / 2;
+    let fYmin = biasedCy - desiredH / 2;
+    let fYmax = biasedCy + desiredH / 2;
+
+    // Ensure cluster itself stays 100% enclosed before clamping to panel.safe_box
+    if (fXmin > cXmin) {
+      fXmax -= fXmin - cXmin;
+      fXmin = cXmin;
+    }
+    if (fXmax < cXmax) {
+      fXmin += cXmax - fXmax;
+      fXmax = cXmax;
+    }
+    if (fYmin > cYmin) {
+      fYmax -= fYmin - cYmin;
+      fYmin = cYmin;
+    }
+    if (fYmax < cYmax) {
+      fYmin += cYmax - fYmax;
+      fYmax = cYmax;
+    }
+
+    // Clamp strictly inside panel.safe_box
+    if (fXmin < pXmin) {
+      fXmax = Math.min(pXmax, fXmax + (pXmin - fXmin));
+      fXmin = pXmin;
+    }
+    if (fXmax > pXmax) {
+      fXmin = Math.max(pXmin, fXmin - (fXmax - pXmax));
+      fXmax = pXmax;
+    }
+    if (fYmin < pYmin) {
+      fYmax = Math.min(pYmax, fYmax + (pYmin - fYmin));
+      fYmin = pYmin;
+    }
+    if (fYmax > pYmax) {
+      fYmin = Math.max(pYmin, fYmin - (fYmax - pYmax));
+      fYmax = pYmax;
+    }
+
+    const focusBox: Box2D = [
+      Math.round(fYmin),
+      Math.round(fXmin),
+      Math.round(fYmax),
+      Math.round(fXmax),
+    ];
+
+    const focusW = (Math.max(20, focusBox[3] - focusBox[1]) / 1000) * pageNaturalWidth;
+    const focusH = (Math.max(20, focusBox[2] - focusBox[0]) / 1000) * pageNaturalHeight;
+
+    const stopScale = Math.min(
+      idealScale,
+      (safeStageW * 0.94) / focusW,
+      (safeStageH * 0.92) / focusH
+    );
+
+    return {
+      focusBox,
+      centerX: (focusBox[1] + focusBox[3]) / 2,
+      centerY: (focusBox[0] + focusBox[2]) / 2,
+      scale: stopScale,
+      renderedPageW: pageNaturalWidth * stopScale,
+      renderedPageH: pageNaturalHeight * stopScale,
+      renderedPanelW: focusW * stopScale,
+      renderedPanelH: focusH * stopScale,
+      isFullPage: false,
+    };
+  });
 }

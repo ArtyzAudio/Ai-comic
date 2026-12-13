@@ -125,6 +125,8 @@ export interface Translations {
   twoPageSpreadHint: string;
   reduceMotionLabel: string;
   reduceMotionHint: string;
+  focusTallPanelTextLabel: string;
+  focusTallPanelTextHint: string;
 
   // HUD & Badges
   pageOnlyBadge: (page: number, total: number) => string;
@@ -308,6 +310,8 @@ const EN: Translations = {
   twoPageSpreadHint: 'Show two pages side by side on wide landscape screens',
   reduceMotionLabel: 'Reduce Motion (Anti-Dizziness)',
   reduceMotionHint: 'Use calm zero-pan cross-dissolve on every transition',
+  focusTallPanelTextLabel: 'Focus Text in Tall Panels',
+  focusTallPanelTextHint: 'Smartly frame dialogue clusters inside oversized full-height panels',
 
   pageOnlyBadge: (page, total) => `Page ${page}/${total}`,
   pageFullBadge: (page, total) => `Page ${page}/${total} • Full Page`,
@@ -491,6 +495,8 @@ const RU: Translations = {
   twoPageSpreadHint: 'Показывать две страницы рядом на широких экранах',
   reduceMotionLabel: 'Уменьшение движения (Анти-головокружение)',
   reduceMotionHint: 'Спокойный кроссфейд без скольжения камеры на всех переходах',
+  focusTallPanelTextLabel: 'Фокус на текст в больших кадрах',
+  focusTallPanelTextHint: 'Умный фокус на кластеры диалогов в высоких полноразмерных кадрах',
 
   pageOnlyBadge: (page, total) => `Стр. ${page}/${total}`,
   pageFullBadge: (page, total) => `Стр. ${page}/${total} • Вся стр.`,
