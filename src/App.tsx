@@ -463,11 +463,26 @@ export default function App() {
 
       const needsAutoHeal1of1 = isUnverifiedSinglePanelPage(
         targetPageIndex,
-        targetPage.analysis
+        targetPage.analysis,
+        {width: targetPage.width, height: targetPage.height}
       );
-      const effectiveForceSlice = forceSlice || needsAutoHeal1of1;
+      const isLegacySpreadUpgrade = Boolean(
+        targetPage.analysis &&
+          (targetPage.analysis.analysisVersion ?? 0) < 4 &&
+          ((targetPage.width &&
+            targetPage.height &&
+            targetPage.width > targetPage.height * 1.05) ||
+            (targetPage.analysis.panels?.length ?? 0) >= 7)
+      );
+      const effectiveForceSlice =
+        forceSlice || (needsAutoHeal1of1 && !isLegacySpreadUpgrade);
 
-      if (targetPage.analysis && !forceReanalyze && !effectiveForceSlice) {
+      if (
+        targetPage.analysis &&
+        !forceReanalyze &&
+        !effectiveForceSlice &&
+        !isLegacySpreadUpgrade
+      ) {
         return;
       }
 
@@ -646,7 +661,14 @@ export default function App() {
       if (retryTimersRef.current.has(idx)) return false;
       if (p.status === 'analyzing' || p.status === 'error') return false;
       if (!p.analysis) return true;
-      if (isUnverifiedSinglePanelPage(idx, p.analysis)) return true;
+      if (
+        isUnverifiedSinglePanelPage(idx, p.analysis, {
+          width: p.width,
+          height: p.height,
+        })
+      ) {
+        return true;
+      }
       return false;
     };
 
@@ -759,9 +781,18 @@ export default function App() {
       resolveTextSafePanels(
         currentPage?.analysis,
         paddingMode,
-        currentReadingDir
+        currentReadingDir,
+        currentPage
+          ? {width: currentPage.width, height: currentPage.height}
+          : undefined
       ),
-    [currentPage?.analysis, paddingMode, currentReadingDir]
+    [
+      currentPage?.analysis,
+      currentPage?.width,
+      currentPage?.height,
+      paddingMode,
+      currentReadingDir,
+    ]
   );
 
   const totalPanelsOnPage = currentResolvedPanels.length;
@@ -1242,7 +1273,7 @@ export default function App() {
 
   const speedOptions: Array<{id: TransitionSpeed; label: string; ms: string}> = [
     {id: 'calm', label: tr.speedCalm, ms: '640ms'},
-    {id: 'smooth', label: tr.speedSmooth, ms: '460ms'},
+    {id: 'smooth', label: tr.speedSmooth, ms: '420ms'},
     {id: 'fast', label: tr.speedFast, ms: '240ms'},
   ];
 
@@ -1269,6 +1300,7 @@ export default function App() {
           page={currentPage}
           activePanelIndex={activePanelIndex}
           peekFullPage={peekFullPage}
+          reduceMotion={readerRegime.reduceMotion}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1769,6 +1801,32 @@ export default function App() {
                   </div>
                 </div>
               )}
+
+              {/* Reduce Motion (Anti-Dizziness) toggle */}
+              <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-slate-200 font-semibold text-xs">
+                    {tr.reduceMotionLabel}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {tr.reduceMotionHint}
+                  </div>
+                </div>
+                <button
+                  onClick={() =>
+                    updateReaderRegime({
+                      reduceMotion: !readerRegime.reduceMotion,
+                    })
+                  }
+                  className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                    readerRegime.reduceMotion
+                      ? 'bg-amber-400 text-[#09090D]'
+                      : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  {readerRegime.reduceMotion ? tr.on : tr.off}
+                </button>
+              </div>
 
               {/* Full Page 2-Page Spread option */}
               {readingMode === 'full_page' && (

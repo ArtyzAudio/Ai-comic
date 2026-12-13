@@ -9,7 +9,7 @@ import type {
 } from '../types/comic';
 import {getTranslations, loadSavedLanguage} from '../i18n';
 
-export const CURRENT_ANALYSIS_VERSION = 3;
+export const CURRENT_ANALYSIS_VERSION = 4;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 
 let backendUnavailableDetected = false;
@@ -77,21 +77,33 @@ function normalizeBox(raw: unknown, fallback: Box2D): Box2D {
 }
 
 /**
- * Downscales high-res comic pages on an offscreen <canvas> to max 896px JPEG (quality 0.68)
- * before sending to Gemini Vision so geometry extraction finishes in ~1.5–2.5 seconds.
- * The original high-resolution image remains completely untouched for display & canvas cropping!
+ * Downscales high-res comic pages on an offscreen <canvas> before sending to Gemini Vision:
+ * - Double-page spreads (naturalWidth > naturalHeight * 1.05): max 1600px JPEG (quality 0.78)
+ *   so Gemini sees every speech bubble on dense 12-panel spreads with crystal clarity!
+ * - Single pages: max 1280px JPEG (quality 0.74).
+ * The original high-resolution image remains completely untouched for display & cropping!
  */
 export async function downscaleImageForAI(
-  dataUrl: string,
-  maxDimension = 896,
-  quality = 0.68
-): Promise<{base64DataUrl: string; mimeType: string}> {
+  dataUrl: string
+): Promise<{
+  base64DataUrl: string;
+  mimeType: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  isSpread: boolean;
+}> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       try {
-        let targetW = img.naturalWidth || img.width || 900;
-        let targetH = img.naturalHeight || img.height || 1350;
+        const natW = img.naturalWidth || img.width || 900;
+        const natH = img.naturalHeight || img.height || 1350;
+        const isSpread = natW > natH * 1.05;
+        const maxDimension = isSpread ? 1600 : 1280;
+        const quality = isSpread ? 0.78 : 0.74;
+
+        let targetW = natW;
+        let targetH = natH;
 
         const longest = Math.max(targetW, targetH);
         if (longest > maxDimension) {
@@ -105,7 +117,13 @@ export async function downscaleImageForAI(
         canvas.height = targetH;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve({base64DataUrl: dataUrl, mimeType: 'image/jpeg'});
+          resolve({
+            base64DataUrl: dataUrl,
+            mimeType: 'image/jpeg',
+            naturalWidth: natW,
+            naturalHeight: natH,
+            isSpread,
+          });
           return;
         }
 
@@ -117,13 +135,28 @@ export async function downscaleImageForAI(
         resolve({
           base64DataUrl: compressedDataUrl,
           mimeType: 'image/jpeg',
+          naturalWidth: natW,
+          naturalHeight: natH,
+          isSpread,
         });
       } catch {
-        resolve({base64DataUrl: dataUrl, mimeType: 'image/jpeg'});
+        resolve({
+          base64DataUrl: dataUrl,
+          mimeType: 'image/jpeg',
+          naturalWidth: 900,
+          naturalHeight: 1350,
+          isSpread: false,
+        });
       }
     };
     img.onerror = () => {
-      resolve({base64DataUrl: dataUrl, mimeType: 'image/jpeg'});
+      resolve({
+        base64DataUrl: dataUrl,
+        mimeType: 'image/jpeg',
+        naturalWidth: 900,
+        naturalHeight: 1350,
+        isSpread: false,
+      });
     };
     img.src = dataUrl;
   });
@@ -171,9 +204,10 @@ RULES:
    - Each item: { id: "t1", box_2d: [ymin, xmin, ymax, xmax], kind: "bubble" | "caption" | "title" }.
    - Make box_2d tightly enclose the full bubble/caption border AND any text inside it so panel cropping never clips dialogue.
 3. panels: Scan the comic page systematically row by row, ${readingDirection === 'rtl' ? 'right to left' : 'left to right'}.
+   - DOUBLE-PAGE SPREAD RULE: If the image is a 2-page double spread, read ALL panels on the ${readingDirection === 'rtl' ? 'RIGHT page completely (top to bottom) BEFORE reading ANY panel on the LEFT page' : 'LEFT page completely (top to bottom) BEFORE reading ANY panel on the RIGHT page'}!
    - Pay special attention to rows with 3 narrow side-by-side vertical panels — do NOT skip the rightmost or leftmost narrow panel! Every drawn panel and every speech bubble/narration box on the page MUST be accounted for.
    - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"] }.
-   - CRITICAL: In text_ids, link EVERY text_box belonging to that panel — including speech bubbles protruding past the panel border AND any floating narration/gutter caption positioned immediately above, below, or beside that panel!
+   - CRITICAL: Ensure EVERY panel's box_2d strictly includes ALL speech bubbles belonging to that panel without slicing left or right edges, AND in text_ids link EVERY text_box belonging to that panel (including speech bubbles protruding past the panel border and floating narration/gutter captions immediately above, below, or beside that panel)!
    - Only if is_splash is strictly true (cover or single illustration with zero multi-panel layout), return one panel p1 with box_2d [0, 0, 1000, 1000].${forceSliceDirective}`;
 
   const responseSchema = {
@@ -501,22 +535,31 @@ async function requestPageAnalysisFromBackend(
 }
 
 /**
- * Checks if an existing cached page analysis on page > 1 (pageIndex >= 1) is an unverified
- * legacy 1/1 panel that needs automatic background healing.
+ * Checks if an existing cached page analysis needs automatic background healing/upgrade:
+ * - Unverified legacy 1/1 panel on page > 1 (pageIndex >= 1), OR
+ * - Legacy cached double-page spread / dense page (< CURRENT_ANALYSIS_VERSION = 4)
+ *   so previously cached spreads automatically re-analyze at 1600px with fixed bubbles & reading order!
  */
 export function isUnverifiedSinglePanelPage(
   pageIndex: number,
-  analysis: PageAnalysis | undefined
+  analysis: PageAnalysis | undefined,
+  pageDims?: {width?: number; height?: number}
 ): boolean {
   if (!analysis) return false;
-  if (pageIndex <= 0) return false; // Cover page 1 is allowed to be 1/1
+  const version = analysis.analysisVersion ?? 0;
+
+  // Upgrade previously cached double-page spreads or dense multi-panel pages from v<4 to v4 (1600px)
+  const isKnownSpread = Boolean(
+    pageDims?.width && pageDims?.height && pageDims.width > pageDims.height * 1.05
+  );
   const panelCount = Array.isArray(analysis.panels) ? analysis.panels.length : 0;
+  if (version < CURRENT_ANALYSIS_VERSION && (isKnownSpread || panelCount >= 7)) {
+    return true;
+  }
+
+  if (pageIndex <= 0) return false; // Cover page 1 is allowed to be 1/1
   if (panelCount > 1) return false;
-  if (
-    (analysis.analysisVersion !== undefined &&
-      analysis.analysisVersion >= CURRENT_ANALYSIS_VERSION) ||
-    analysis.verifiedSplash === true
-  ) {
+  if (version >= CURRENT_ANALYSIS_VERSION || analysis.verifiedSplash === true) {
     return false;
   }
   return true;
@@ -535,9 +578,7 @@ export async function analyzeComicPageWithGemini(params: {
 }> {
   const tr = getTranslations(loadSavedLanguage());
   const {base64DataUrl, mimeType: compressedMime} = await downscaleImageForAI(
-    params.imageBase64,
-    896,
-    0.68
+    params.imageBase64
   );
 
   let usedForceSlice = Boolean(params.forceSlice);

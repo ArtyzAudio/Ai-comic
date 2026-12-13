@@ -139,8 +139,18 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
   }, []);
 
   const resolvedPanels: ResolvedPanel[] = useMemo(
-    () => resolveTextSafePanels(page.analysis, paddingMode, readingDirection),
-    [page.analysis, paddingMode, readingDirection]
+    () =>
+      resolveTextSafePanels(page.analysis, paddingMode, readingDirection, {
+        width: pageNaturalSize.w,
+        height: pageNaturalSize.h,
+      }),
+    [
+      page.analysis,
+      paddingMode,
+      readingDirection,
+      pageNaturalSize.w,
+      pageNaturalSize.h,
+    ]
   );
 
   const safePanelIndex = Math.max(

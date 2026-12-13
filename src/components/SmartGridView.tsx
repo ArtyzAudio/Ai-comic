@@ -141,8 +141,12 @@ const SmartGridPageSection: React.FC<SmartGridPageSectionProps> = ({
   }, [page.dataUrl]);
 
   const resolvedPanels = useMemo(
-    () => resolveTextSafePanels(page.analysis, paddingMode, readingDirection),
-    [page.analysis, paddingMode, readingDirection]
+    () =>
+      resolveTextSafePanels(page.analysis, paddingMode, readingDirection, {
+        width: Math.round(pageAspect * 1000),
+        height: 1000,
+      }),
+    [page.analysis, paddingMode, readingDirection, pageAspect]
   );
 
   /**

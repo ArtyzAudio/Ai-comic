@@ -44,7 +44,6 @@ function normalizeTextBoxes(analysis: PageAnalysis): TextBox[] {
   if (analysis.text_boxes && analysis.text_boxes.length > 0) {
     return analysis.text_boxes;
   }
-  // Backward compatibility with legacy IndexedDB cached analyses that used `bubbles`
   if (analysis.bubbles && analysis.bubbles.length > 0) {
     return analysis.bubbles.map((b) => ({
       id: b.id,
@@ -53,8 +52,8 @@ function normalizeTextBoxes(analysis: PageAnalysis): TextBox[] {
         b.type === 'narration'
           ? 'caption'
           : b.type === 'title' || b.type === 'sfx'
-          ? 'title'
-          : 'bubble',
+            ? 'title'
+            : 'bubble',
       original_text: b.original_text,
       russian_text: b.russian_text,
       speaker: b.speaker,
@@ -63,20 +62,210 @@ function normalizeTextBoxes(analysis: PageAnalysis): TextBox[] {
   return [];
 }
 
+interface SortablePanelBox {
+  raw_box: Box2D;
+  safe_box: Box2D;
+}
+
 /**
- * Deterministic Client-Side Text-Safe Post-Processor:
+ * Deterministic Recursive XY-Cut Reading Order for a single page or one half of a 2-page spread:
+ * 1. Try a clean horizontal Y-cut (vertical overlap < 18% of shorter panel height) -> Top then Bottom.
+ * 2. Else try a clean vertical X-cut (horizontal overlap < 18% of narrower panel width) -> Left then Right (or Right then Left for RTL).
+ * 3. Fallback for overlapping/inset layouts: cluster into visual rows (verticalOverlap >= 35%), sort rows top-to-bottom, and panels inside each row by direction.
+ */
+export function sortPanelsReadingOrder<T extends SortablePanelBox>(
+  panels: T[],
+  direction: ReadingDirection
+): T[] {
+  if (panels.length <= 1) return [...panels];
+
+  const getBox = (p: T): Box2D => p.raw_box;
+
+  // 1. Try clean horizontal Y-cut
+  const byTop = [...panels].sort((a, b) => getBox(a)[0] - getBox(b)[0]);
+  for (let split = 1; split < byTop.length; split++) {
+    const upper = byTop.slice(0, split);
+    const lower = byTop.slice(split);
+
+    let cleanYCut = true;
+    for (const u of upper) {
+      const ub = getBox(u);
+      const uH = Math.max(1, ub[2] - ub[0]);
+      for (const l of lower) {
+        const lb = getBox(l);
+        const lH = Math.max(1, lb[2] - lb[0]);
+        const vOverlap = Math.max(0, Math.min(ub[2], lb[2]) - Math.max(ub[0], lb[0]));
+        const minH = Math.min(uH, lH);
+        if (vOverlap / minH >= 0.18) {
+          cleanYCut = false;
+          break;
+        }
+      }
+      if (!cleanYCut) break;
+    }
+
+    if (cleanYCut) {
+      return [
+        ...sortPanelsReadingOrder(upper, direction),
+        ...sortPanelsReadingOrder(lower, direction),
+      ];
+    }
+  }
+
+  // 2. Try clean vertical X-cut
+  const byLeft = [...panels].sort((a, b) => getBox(a)[1] - getBox(b)[1]);
+  for (let split = 1; split < byLeft.length; split++) {
+    const leftGroup = byLeft.slice(0, split);
+    const rightGroup = byLeft.slice(split);
+
+    let cleanXCut = true;
+    for (const lg of leftGroup) {
+      const lb = getBox(lg);
+      const lW = Math.max(1, lb[3] - lb[1]);
+      for (const rg of rightGroup) {
+        const rb = getBox(rg);
+        const rW = Math.max(1, rb[3] - rb[1]);
+        const hOverlap = Math.max(0, Math.min(lb[3], rb[3]) - Math.max(lb[1], rb[1]));
+        const minW = Math.min(lW, rW);
+        if (hOverlap / minW >= 0.18) {
+          cleanXCut = false;
+          break;
+        }
+      }
+      if (!cleanXCut) break;
+    }
+
+    if (cleanXCut) {
+      const sortedLeft = sortPanelsReadingOrder(leftGroup, direction);
+      const sortedRight = sortPanelsReadingOrder(rightGroup, direction);
+      return direction === 'rtl'
+        ? [...sortedRight, ...sortedLeft]
+        : [...sortedLeft, ...sortedRight];
+    }
+  }
+
+  // 3. Fallback: visual row clustering (verticalOverlap >= 35%)
+  const rows: T[][] = [];
+  for (const p of byTop) {
+    const pb = getBox(p);
+    const pH = Math.max(1, pb[2] - pb[0]);
+    let placed = false;
+
+    for (const row of rows) {
+      const rowTop = Math.min(...row.map((r) => getBox(r)[0]));
+      const rowBottom = Math.max(...row.map((r) => getBox(r)[2]));
+      const rowH = Math.max(1, rowBottom - rowTop);
+      const vOverlap = Math.max(0, Math.min(pb[2], rowBottom) - Math.max(pb[0], rowTop));
+      if (vOverlap / Math.min(pH, rowH) >= 0.35) {
+        row.push(p);
+        placed = true;
+        break;
+      }
+    }
+
+    if (!placed) {
+      rows.push([p]);
+    }
+  }
+
+  rows.sort((ra, rb) => {
+    const aY = Math.min(...ra.map((r) => getBox(r)[0]));
+    const bY = Math.min(...rb.map((r) => getBox(r)[0]));
+    return aY - bY;
+  });
+
+  const out: T[] = [];
+  for (const row of rows) {
+    row.sort((a, b) => {
+      const ax = (getBox(a)[1] + getBox(a)[3]) / 2;
+      const bx = (getBox(b)[1] + getBox(b)[3]) / 2;
+      return direction === 'rtl' ? bx - ax : ax - bx;
+    });
+    out.push(...row);
+  }
+  return out;
+}
+
+/**
+ * Orders panels on a 2-page double spread (`pageNaturalWidth > pageNaturalHeight * 1.05`):
+ * - Identifies full-spread banners (`xmin < 400 && xmax > 600`).
+ * - Splits the spread into vertical bands separated by any full-spread banners.
+ * - Inside each band, reads ALL Left Page panels (`centerX < 500`) completely via Recursive XY-Cut
+ *   BEFORE reading ANY Right Page panel (`centerX >= 500`) (reversed for Manga RTL).
+ */
+function sortDoubleSpreadPanels<T extends SortablePanelBox>(
+  panels: T[],
+  direction: ReadingDirection
+): T[] {
+  if (panels.length <= 1) return [...panels];
+
+  const isBanner = (p: T) => p.raw_box[1] < 400 && p.raw_box[3] > 600;
+  const banners = panels
+    .filter(isBanner)
+    .sort((a, b) => a.raw_box[0] - b.raw_box[0]);
+  const halfPanels = panels.filter((p) => !isBanner(p));
+
+  const sortHalfBand = (bandPanels: T[]): T[] => {
+    const leftPanels = bandPanels.filter(
+      (p) => (p.raw_box[1] + p.raw_box[3]) / 2 < 500
+    );
+    const rightPanels = bandPanels.filter(
+      (p) => (p.raw_box[1] + p.raw_box[3]) / 2 >= 500
+    );
+    const sortedLeft = sortPanelsReadingOrder(leftPanels, direction);
+    const sortedRight = sortPanelsReadingOrder(rightPanels, direction);
+    return direction === 'rtl'
+      ? [...sortedRight, ...sortedLeft]
+      : [...sortedLeft, ...sortedRight];
+  };
+
+  if (banners.length === 0) {
+    return sortHalfBand(halfPanels);
+  }
+
+  // Partition half-page panels into vertical bands around full-spread banners
+  const ordered: T[] = [];
+  const remaining = new Set<T>(halfPanels);
+
+  for (const banner of banners) {
+    const bannerCenterY = (banner.raw_box[0] + banner.raw_box[2]) / 2;
+    const aboveBand: T[] = [];
+    for (const hp of remaining) {
+      const hpCenterY = (hp.raw_box[0] + hp.raw_box[2]) / 2;
+      if (hpCenterY < bannerCenterY) {
+        aboveBand.push(hp);
+      }
+    }
+    for (const hp of aboveBand) remaining.delete(hp);
+
+    if (aboveBand.length > 0) {
+      ordered.push(...sortHalfBand(aboveBand));
+    }
+    ordered.push(banner);
+  }
+
+  if (remaining.size > 0) {
+    ordered.push(...sortHalfBand(Array.from(remaining)));
+  }
+
+  return ordered;
+}
+
+/**
+ * Deterministic Client-Side Text-Safe Post-Processor + Reading-Order Engine:
  * 1. Handles splash pages without slicing.
- * 2. Computes each panel's `safe_box` = union(panel.box_2d + linked text_ids + any text_box overlapping >= 12% of its area).
- * 3. Orphan Caption Recovery: Any remaining unlinked floating gutter caption either merges into the nearest panel
- *    (if vertical expansion adds <= 38% height and doesn't collide with another panel's art) OR becomes a standalone
- *    cropped block inserted in exact reading order.
- * 4. Smart Safety Padding: Expands art edges by 1.4% (14u) and text-adjacent edges by 2.8% (28u) in normal mode,
- *    or 2.4% / 4.6% in 'extra' mode — recalculating live without re-calling Gemini!
+ * 2. Explicitly linked `text_ids` are attached first; any remaining unlinked `text_box` is assigned
+ *    ONLY to the SINGLE panel with the LARGEST overlap area (if overlap >= 15% of the text_box area).
+ * 3. Orphan Caption Recovery for floating gutter captions.
+ * 4. Runs deterministic Double-Page Spread spine partitioning + Recursive XY-Cut reading order
+ *    on BOTH newly analyzed AND already-cached pages!
+ * 5. Smart Safety Padding (live recalculable without re-calling Gemini).
  */
 export function resolveTextSafePanels(
   analysis: PageAnalysis | undefined,
   paddingMode: PaddingMode = 'normal',
-  readingDirection: ReadingDirection = 'ltr'
+  readingDirection: ReadingDirection = 'ltr',
+  pageDimensions?: {width?: number; height?: number}
 ): ResolvedPanel[] {
   if (!analysis) {
     return [
@@ -93,9 +282,14 @@ export function resolveTextSafePanels(
 
   const allTextBoxes = normalizeTextBoxes(analysis);
 
-  const hasMultiplePanels = Boolean(analysis.panels && analysis.panels.length >= 2);
-  // Splash page ONLY when is_splash is true AND there are fewer than 2 panels
-  if ((analysis.is_splash && !hasMultiplePanels) || !analysis.panels || analysis.panels.length === 0) {
+  const hasMultiplePanels = Boolean(
+    analysis.panels && analysis.panels.length >= 2
+  );
+  if (
+    (analysis.is_splash && !hasMultiplePanels) ||
+    !analysis.panels ||
+    analysis.panels.length === 0
+  ) {
     return [
       {
         id: 'splash_p1',
@@ -113,7 +307,6 @@ export function resolveTextSafePanels(
     textById.set(tb.id, tb);
   }
 
-  // Also check legacy bubble panel_id associations
   const legacyPanelLinks = new Map<string, Set<string>>();
   if (analysis.bubbles) {
     for (const b of analysis.bubbles) {
@@ -144,19 +337,38 @@ export function resolveTextSafePanels(
 
   const assignedTextIds = new Set<string>();
 
-  // Step 1: Union each panel with explicitly linked text_ids AND any text_box overlapping >= 35% of its own area
-  // (35% threshold prevents small inset panels like "SNAP" from swallowing neighboring panels' speech bubbles)
+  // Step 1a: Union explicitly linked text_ids first
   for (const wp of workingPanels) {
-    for (const tb of allTextBoxes) {
-      const tbArea = Math.max(1, boxArea(tb.box_2d));
-      const overlapRatio = intersectionArea(wp.raw_box, tb.box_2d) / tbArea;
-      const isLinked = wp.attachedTextIds.has(tb.id);
-
-      if (isLinked || overlapRatio >= 0.35) {
-        wp.attachedTextIds.add(tb.id);
+    for (const tid of wp.attachedTextIds) {
+      const tb = textById.get(tid);
+      if (tb) {
         wp.safe_box = unionBox(wp.safe_box, tb.box_2d);
         assignedTextIds.add(tb.id);
       }
+    }
+  }
+
+  // Step 1b: For any text_box not explicitly linked, assign it ONLY to the SINGLE panel
+  // with the LARGEST overlap area (as long as overlap >= 15% of the text_box area).
+  // Protruding edge bubbles stay attached to their panel, while inset panels never steal neighbors' bubbles!
+  for (const tb of allTextBoxes) {
+    if (assignedTextIds.has(tb.id)) continue;
+    const tbArea = Math.max(1, boxArea(tb.box_2d));
+    let bestPanel: WorkingPanel | null = null;
+    let bestOverlapArea = 0;
+
+    for (const wp of workingPanels) {
+      const ovArea = intersectionArea(wp.raw_box, tb.box_2d);
+      if (ovArea > bestOverlapArea) {
+        bestOverlapArea = ovArea;
+        bestPanel = wp;
+      }
+    }
+
+    if (bestPanel && bestOverlapArea / tbArea >= 0.15) {
+      bestPanel.attachedTextIds.add(tb.id);
+      bestPanel.safe_box = unionBox(bestPanel.safe_box, tb.box_2d);
+      assignedTextIds.add(tb.id);
     }
   }
 
@@ -165,7 +377,6 @@ export function resolveTextSafePanels(
   const standaloneOrphanPanels: WorkingPanel[] = [];
 
   for (const orphan of orphanBoxes) {
-    // Find nearest existing panel by edge distance
     let bestPanel: WorkingPanel | null = null;
     let bestDist = Infinity;
 
@@ -184,7 +395,6 @@ export function resolveTextSafePanels(
       const newH = candidateBox[2] - candidateBox[0];
       const addedHeightRatio = (newH - origH) / origH;
 
-      // Verify merging does not collide significantly with another panel's drawn art
       let collidesWithOtherPanel = false;
       for (const other of workingPanels) {
         if (other === bestPanel) continue;
@@ -206,7 +416,6 @@ export function resolveTextSafePanels(
     }
 
     if (!mergedIntoNearest) {
-      // Insert a standalone cropped block for this orphan caption
       standaloneOrphanPanels.push({
         id: `orphan_${orphan.id}`,
         raw_box: [...orphan.box_2d] as Box2D,
@@ -218,44 +427,34 @@ export function resolveTextSafePanels(
     }
   }
 
-  // Merge standalone orphan blocks into exact reading order with existing panels
-  const combinedPanels: WorkingPanel[] = [...workingPanels];
-  for (const orphanPanel of standaloneOrphanPanels) {
-    const oCy = (orphanPanel.safe_box[0] + orphanPanel.safe_box[2]) / 2;
-    const oCx = (orphanPanel.safe_box[1] + orphanPanel.safe_box[3]) / 2;
+  // Step 3: Deterministic Reading Order (Double-Page Spread Spine Partitioning + Recursive XY-Cut!)
+  const allCombined: WorkingPanel[] = [
+    ...workingPanels,
+    ...standaloneOrphanPanels,
+  ];
+  const isDoubleSpread = Boolean(
+    pageDimensions?.width &&
+      pageDimensions?.height &&
+      pageDimensions.width > pageDimensions.height * 1.05
+  );
 
-    let insertAt = combinedPanels.length;
-    for (let i = 0; i < combinedPanels.length; i++) {
-      const p = combinedPanels[i];
-      const pCy = (p.safe_box[0] + p.safe_box[2]) / 2;
-      const pCx = (p.safe_box[1] + p.safe_box[3]) / 2;
+  const orderedPanels = isDoubleSpread
+    ? sortDoubleSpreadPanels(allCombined, readingDirection)
+    : sortPanelsReadingOrder(allCombined, readingDirection);
 
-      const verticallyAbove = oCy < p.safe_box[0] + 45;
-      const sameRow = Math.abs(oCy - pCy) < 110;
-      const horizontallyBefore =
-        readingDirection === 'rtl' ? oCx > pCx : oCx < pCx;
-
-      if (verticallyAbove || (sameRow && horizontallyBefore)) {
-        insertAt = i;
-        break;
-      }
-    }
-    combinedPanels.splice(insertAt, 0, orphanPanel);
-  }
-
-  // Step 3: Tighter Smart Safety Padding (0.8% on non-text edges, 2.2% ONLY on edges touching a text_box; extra mode: 1.6% / 3.8%)
+  // Step 4: Smart Safety Padding (0.8% non-text edges, 2.2% text-adjacent edges; extra: 1.6% / 3.8%)
   const artPad = paddingMode === 'extra' ? 16 : 8;
   const textPad = paddingMode === 'extra' ? 38 : 22;
   const textEdgeProximity = 24;
 
-  return combinedPanels.map((wp, idx): ResolvedPanel => {
+  return orderedPanels.map((wp, idx): ResolvedPanel => {
     const enclosedTextBoxes: TextBox[] = [];
     for (const tid of wp.attachedTextIds) {
       const tb = textById.get(tid);
       if (tb) enclosedTextBoxes.push(tb);
     }
 
-    let [ymin, xmin, ymax, xmax] = wp.safe_box;
+    const [ymin, xmin, ymax, xmax] = wp.safe_box;
 
     let nearTop = wp.is_orphan_caption ?? false;
     let nearLeft = wp.is_orphan_caption ?? false;
@@ -276,7 +475,6 @@ export function resolveTextSafePanels(
       clamp(xmax + (nearRight ? textPad : artPad)),
     ];
 
-    // Ensure valid non-zero dimensions
     if (paddedBox[2] - paddedBox[0] < 20) {
       paddedBox[2] = clamp(paddedBox[0] + 40);
     }

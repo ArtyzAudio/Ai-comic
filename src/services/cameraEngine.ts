@@ -26,20 +26,22 @@ export interface ReaderRegimeSettings {
   fullPageSpread: boolean;
   showFullPageFirst: boolean;
   thumbButtonSide: ThumbButtonSide;
+  /** Forces 100% zero-pan calm cross-dissolve on all panel transitions (Anti-Dizziness) */
+  reduceMotion: boolean;
 }
 
 export const PANEL_SIZE_SETTINGS_STORAGE_KEY =
-  'comix_ai_panel_size_settings_v4';
+  'comix_ai_panel_size_settings_v5';
 export const READER_REGIME_STORAGE_KEY = 'comix_ai_reader_regime_v2';
 
 export const DEFAULT_PANEL_SIZE_SETTINGS: PanelSizeSettings = {
-  readingScale: 125,
+  readingScale: 138,
   spotlightDimOpacity: 78,
 };
 
 export const TRANSITION_SPEED_MS: Record<TransitionSpeed, number> = {
   calm: 640,
-  smooth: 460,
+  smooth: 420,
   fast: 240,
 };
 
@@ -47,9 +49,9 @@ export const PANEL_SIZE_PRESETS: Record<
   PanelSizePresetId,
   {readingScale: number}
 > = {
-  compact: {readingScale: 105},
-  balanced: {readingScale: 125},
-  large: {readingScale: 155},
+  compact: {readingScale: 112},
+  balanced: {readingScale: 138},
+  large: {readingScale: 162},
 };
 
 function clampNum(val: number, min: number, max: number): number {
@@ -127,6 +129,7 @@ export function loadSavedReaderRegime(): ReaderRegimeSettings {
     fullPageSpread: false,
     showFullPageFirst: true,
     thumbButtonSide: 'right',
+    reduceMotion: false,
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -155,6 +158,7 @@ export function loadSavedReaderRegime(): ReaderRegimeSettings {
         parsed.thumbButtonSide && VALID_THUMB_SIDES.has(parsed.thumbButtonSide)
           ? parsed.thumbButtonSide
           : fallback.thumbButtonSide,
+      reduceMotion: Boolean(parsed.reduceMotion),
     };
   } catch {
     return fallback;

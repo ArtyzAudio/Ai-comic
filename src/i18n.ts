@@ -123,6 +123,8 @@ export interface Translations {
   // Full Page options
   twoPageSpread: string;
   twoPageSpreadHint: string;
+  reduceMotionLabel: string;
+  reduceMotionHint: string;
 
   // HUD & Badges
   pageOnlyBadge: (page: number, total: number) => string;
@@ -304,6 +306,8 @@ const EN: Translations = {
 
   twoPageSpread: '2-Page Spread (Landscape)',
   twoPageSpreadHint: 'Show two pages side by side on wide landscape screens',
+  reduceMotionLabel: 'Reduce Motion (Anti-Dizziness)',
+  reduceMotionHint: 'Use calm zero-pan cross-dissolve on every transition',
 
   pageOnlyBadge: (page, total) => `Page ${page}/${total}`,
   pageFullBadge: (page, total) => `Page ${page}/${total} • Full Page`,
@@ -485,6 +489,8 @@ const RU: Translations = {
 
   twoPageSpread: 'Разворот 2 стр. (Альбом)',
   twoPageSpreadHint: 'Показывать две страницы рядом на широких экранах',
+  reduceMotionLabel: 'Уменьшение движения (Анти-головокружение)',
+  reduceMotionHint: 'Спокойный кроссфейд без скольжения камеры на всех переходах',
 
   pageOnlyBadge: (page, total) => `Стр. ${page}/${total}`,
   pageFullBadge: (page, total) => `Стр. ${page}/${total} • Вся стр.`,
