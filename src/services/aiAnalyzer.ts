@@ -1,6 +1,7 @@
 import type {
   Box2D,
   ComicPanel,
+  LayoutType,
   PageAnalysis,
   ReadingDirection,
   RollingStoryContext,
@@ -9,7 +10,7 @@ import type {
 } from '../types/comic';
 import {getTranslations, loadSavedLanguage} from '../i18n';
 
-export const CURRENT_ANALYSIS_VERSION = 4;
+export const CURRENT_ANALYSIS_VERSION = 5;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 
 let backendUnavailableDetected = false;
@@ -168,6 +169,8 @@ interface PageAnalysisRequestPayload {
   pageIndex: number;
   readingDirection: ReadingDirection;
   forceSlice: boolean;
+  isSpread: boolean;
+  previousPageContext?: string;
 }
 
 const DIRECT_FALLBACK_MODELS: Array<{
@@ -183,37 +186,59 @@ const DIRECT_FALLBACK_MODELS: Array<{
 ];
 
 function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
-  const {pageIndex, readingDirection, forceSlice} = payload;
+  const {
+    pageIndex,
+    readingDirection,
+    forceSlice,
+    isSpread,
+    previousPageContext,
+  } = payload;
 
   const dirInstruction =
     readingDirection === 'rtl'
       ? 'Right-to-Left, Top-to-Bottom (Manga reading order)'
       : 'Left-to-Right, Top-to-Bottom (Western comic reading order)';
 
-  const forceSliceDirective = forceSlice
-    ? `\nCRITICAL OVERRIDE (FORCE SLICE): This page clearly has multiple panels with dialogue — find EVERY individual panel box, do NOT return 1 full-page box and do NOT set is_splash to true! Carefully locate and return EVERY individual panel on this page in reading order (e.g. 2x2, 3x2, 6-panel grid, or horizontal/vertical strips), even if clouds, smoke, borders, or background elements overlap gutters.`
+  const prevContextDirective = previousPageContext
+    ? `\nPREVIOUS PAGE ENDING (Page #${pageIndex}): "${previousPageContext}". Use this narrative entry context to determine which panel begins Page #${pageIndex + 1}.`
     : '';
 
-  const promptText = `You are a high-precision comic book page layout & geometry analyzer. Analyze Page #${pageIndex + 1}.
-READING ORDER: ${dirInstruction}.
+  const spreadDirective = isSpread
+    ? `\nDOUBLE-PAGE SPREAD DETECTED: Examine the actual story, dialogue bridges, and gutters to decide whether this is:
+   - "spread_left_then_right": two distinct pages (read ALL panels on the ${readingDirection === 'rtl' ? 'RIGHT' : 'LEFT'} page completely top-to-bottom BEFORE reading ANY panel on the ${readingDirection === 'rtl' ? 'LEFT' : 'RIGHT'} page),
+   - "spread_across_gutter": widescreen rows flowing continuously ${readingDirection === 'rtl' ? 'right-to-left' : 'left-to-right'} across the center spine, OR
+   - "complex_custom": hybrid/diagonal/inset narrative flow.`
+    : '';
+
+  const forceSliceDirective = forceSlice
+    ? `\nCRITICAL OVERRIDE (FORCE SLICE): This page clearly has multiple panels with dialogue — find EVERY individual panel box, do NOT return 1 full-page box and do NOT set is_splash to true! Carefully locate and return EVERY individual panel on this page, even if clouds, smoke, borders, or background elements overlap gutters.`
+    : '';
+
+  const promptText = `You are an expert comic book editor and layout analyzer. Analyze Page #${pageIndex + 1}.
+BASE READING DIRECTION: ${dirInstruction}.${prevContextDirective}${spreadDirective}
 Return ONLY strict JSON with 0-1000 normalized bounding boxes [ymin, xmin, ymax, xmax].
 
-RULES:
-1. is_splash: Set is_splash to true ONLY for a cover, credits/text page, or a true single-illustration page with NO multiple separate panel boxes. Even if clouds, smoke, water, or explosions bleed across gutters, if there are 2 or more separate story panels or separate framed scenes, you MUST set is_splash to false and return EVERY panel!
-2. text_boxes: Detect EVERY speech bubble, thought bubble, narration caption box, floating gutter caption (even in black/white margin space between panels!), and major title on the ENTIRE page.
+STEP-BY-STEP EDITORIAL RULES:
+1. READ ALL SPEECH BUBBLES AND CAPTIONS ON THE ENTIRE PAGE FIRST before choosing reading_order!
+2. is_splash: Set is_splash to true ONLY for a cover, credits/text page, or a true single-illustration page with NO multiple separate panel boxes. Even if clouds, smoke, water, or explosions bleed across gutters, if there are 2 or more separate story panels, set is_splash to false and return EVERY panel!
+3. layout_type: Classify the page as one of: "single_standard", "spread_left_then_right", "spread_across_gutter", or "complex_custom".
+4. text_boxes: Detect EVERY speech bubble, thought bubble, narration caption box, floating gutter caption, and major title on the ENTIRE page.
    - Each item: { id: "t1", box_2d: [ymin, xmin, ymax, xmax], kind: "bubble" | "caption" | "title" }.
-   - Make box_2d tightly enclose the full bubble/caption border AND any text inside it so panel cropping never clips dialogue.
-3. panels: Scan the comic page systematically row by row, ${readingDirection === 'rtl' ? 'right to left' : 'left to right'}.
-   - DOUBLE-PAGE SPREAD RULE: If the image is a 2-page double spread, read ALL panels on the ${readingDirection === 'rtl' ? 'RIGHT page completely (top to bottom) BEFORE reading ANY panel on the LEFT page' : 'LEFT page completely (top to bottom) BEFORE reading ANY panel on the RIGHT page'}!
-   - Pay special attention to rows with 3 narrow side-by-side vertical panels — do NOT skip the rightmost or leftmost narrow panel! Every drawn panel and every speech bubble/narration box on the page MUST be accounted for.
-   - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"] }.
-   - CRITICAL: Ensure EVERY panel's box_2d strictly includes ALL speech bubbles belonging to that panel without slicing left or right edges, AND in text_ids link EVERY text_box belonging to that panel (including speech bubbles protruding past the panel border and floating narration/gutter captions immediately above, below, or beside that panel)!
-   - Only if is_splash is strictly true (cover or single illustration with zero multi-panel layout), return one panel p1 with box_2d [0, 0, 1000, 1000].${forceSliceDirective}`;
+   - Make box_2d tightly enclose the full bubble/caption border AND all text inside it.
+5. panels: Detect EVERY drawn panel on the page (pay special attention to rows with 3 narrow side-by-side panels and inset panels).
+   - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"], story_beat: "6-12 word summary of dialogue/action" }.
+   - BORDER-STRADDLING BUBBLES: Ensure EVERY panel's box_2d strictly includes all speech bubbles belonging to that panel without slicing left/right edges. If a speech bubble physically straddles a panel border (overlapping two adjacent panels), include that bubble's ID in text_ids for ANY panel whose border cuts through it so no word is ever left half-cut!
+   - story_beat: Write a concise 6–12 word summary of the panel's dialogue/action, explicitly noting sentence bridges (e.g. ends with "--", starts with "--", Q&A, or cause -> effect).
+   - Only if is_splash is strictly true, return one panel p1 with box_2d [0, 0, 1000, 1000].
+6. reading_order & order_rationale:
+   - reading_order: Return the exact ordered array of ALL panel IDs determined by READING the actual story — following dialogue continuations ("--", "..."), question -> answer pairs, action cause-and-effect, speech bubble bridges, and visual layout flow!
+   - order_rationale: 1 short sentence explaining why this reading sequence makes story sense.${forceSliceDirective}`;
 
   const responseSchema = {
     type: 'OBJECT',
     properties: {
       is_splash: {type: 'BOOLEAN'},
+      layout_type: {type: 'STRING'},
       text_boxes: {
         type: 'ARRAY',
         items: {
@@ -234,12 +259,25 @@ RULES:
             id: {type: 'STRING'},
             box_2d: {type: 'ARRAY', items: {type: 'INTEGER'}},
             text_ids: {type: 'ARRAY', items: {type: 'STRING'}},
+            story_beat: {type: 'STRING'},
           },
-          required: ['id', 'box_2d', 'text_ids'],
+          required: ['id', 'box_2d', 'text_ids', 'story_beat'],
         },
       },
+      reading_order: {
+        type: 'ARRAY',
+        items: {type: 'STRING'},
+      },
+      order_rationale: {type: 'STRING'},
     },
-    required: ['is_splash', 'text_boxes', 'panels'],
+    required: [
+      'is_splash',
+      'layout_type',
+      'text_boxes',
+      'panels',
+      'reading_order',
+      'order_rationale',
+    ],
   };
 
   return {promptText, responseSchema};
@@ -272,7 +310,13 @@ async function requestPageAnalysisDirectFromBrowser(
         responseSchema,
       };
       if (includeThinking) {
-        if (spec.thinkingLevel !== undefined) {
+        // Enable light reasoning on double-page spreads and forceSlice retries
+        // so Gemini genuinely reads the story before ordering panels.
+        if (payload.isSpread || payload.forceSlice) {
+          generationConfig.thinkingConfig = {
+            thinkingLevel: 'LOW',
+          };
+        } else if (spec.thinkingLevel !== undefined) {
           generationConfig.thinkingConfig = {
             thinkingLevel: spec.thinkingLevel,
           };
@@ -535,10 +579,42 @@ async function requestPageAnalysisFromBackend(
 }
 
 /**
+ * Extracts a concise summary of the last panel on a page to pass as `previousPageContext`
+ * into the next page's story-aware AI analysis.
+ */
+export function getLastPanelStoryBeat(
+  analysis: PageAnalysis | undefined
+): string | undefined {
+  if (!analysis || !Array.isArray(analysis.panels) || analysis.panels.length === 0) {
+    return undefined;
+  }
+  const byId = new Map(analysis.panels.map((p) => [p.id, p]));
+  let lastPanel: ComicPanel | undefined;
+  if (Array.isArray(analysis.reading_order) && analysis.reading_order.length > 0) {
+    for (let i = analysis.reading_order.length - 1; i >= 0; i--) {
+      const candidate = byId.get(analysis.reading_order[i]);
+      if (candidate?.story_beat) {
+        lastPanel = candidate;
+        break;
+      }
+    }
+  }
+  if (!lastPanel) {
+    for (let i = analysis.panels.length - 1; i >= 0; i--) {
+      if (analysis.panels[i]?.story_beat) {
+        lastPanel = analysis.panels[i];
+        break;
+      }
+    }
+  }
+  return lastPanel?.story_beat?.trim() || undefined;
+}
+
+/**
  * Checks if an existing cached page analysis needs automatic background healing/upgrade:
- * - Unverified legacy 1/1 panel on page > 1 (pageIndex >= 1), OR
- * - Legacy cached double-page spread / dense page (< CURRENT_ANALYSIS_VERSION = 4)
- *   so previously cached spreads automatically re-analyze at 1600px with fixed bubbles & reading order!
+ * - Any cached multi-panel page or double-page spread from < CURRENT_ANALYSIS_VERSION (v5)
+ *   so cached pages cleanly re-analyze with story-aware AI reading_order + never-slice-a-bubble guard.
+ * - Any unverified legacy 1/1 panel on page > 1 (pageIndex >= 1).
  */
 export function isUnverifiedSinglePanelPage(
   pageIndex: number,
@@ -547,13 +623,14 @@ export function isUnverifiedSinglePanelPage(
 ): boolean {
   if (!analysis) return false;
   const version = analysis.analysisVersion ?? 0;
+  const panelCount = Array.isArray(analysis.panels) ? analysis.panels.length : 0;
 
-  // Upgrade previously cached double-page spreads or dense multi-panel pages from v<4 to v4 (1600px)
   const isKnownSpread = Boolean(
     pageDims?.width && pageDims?.height && pageDims.width > pageDims.height * 1.05
   );
-  const panelCount = Array.isArray(analysis.panels) ? analysis.panels.length : 0;
-  if (version < CURRENT_ANALYSIS_VERSION && (isKnownSpread || panelCount >= 7)) {
+
+  // Upgrade cached spreads and multi-panel pages from v<5 to v5 (story-aware AI reading_order)
+  if (version < CURRENT_ANALYSIS_VERSION && (isKnownSpread || panelCount >= 2)) {
     return true;
   }
 
@@ -571,15 +648,15 @@ export async function analyzeComicPageWithGemini(params: {
   pageIndex: number;
   readingDirection: ReadingDirection;
   forceSlice?: boolean;
+  previousPageContext?: string;
   rollingContext: RollingStoryContext;
 }): Promise<{
   analysis: PageAnalysis;
   updatedContext: RollingStoryContext;
 }> {
   const tr = getTranslations(loadSavedLanguage());
-  const {base64DataUrl, mimeType: compressedMime} = await downscaleImageForAI(
-    params.imageBase64
-  );
+  const {base64DataUrl, mimeType: compressedMime, isSpread} =
+    await downscaleImageForAI(params.imageBase64);
 
   let usedForceSlice = Boolean(params.forceSlice);
 
@@ -589,6 +666,8 @@ export async function analyzeComicPageWithGemini(params: {
     pageIndex: params.pageIndex,
     readingDirection: params.readingDirection,
     forceSlice: usedForceSlice,
+    isSpread,
+    previousPageContext: params.previousPageContext,
   });
 
   let rawPanels = Array.isArray(data.panels) ? data.panels : [];
@@ -610,6 +689,8 @@ export async function analyzeComicPageWithGemini(params: {
         pageIndex: params.pageIndex,
         readingDirection: params.readingDirection,
         forceSlice: true,
+        isSpread,
+        previousPageContext: params.previousPageContext,
       });
       const retryPanels = Array.isArray(retryData.panels)
         ? retryData.panels
@@ -656,19 +737,55 @@ export async function analyzeComicPageWithGemini(params: {
           text_ids: Array.isArray(p.text_ids)
             ? p.text_ids.map((id) => String(id))
             : [],
+          story_beat: p.story_beat ? String(p.story_beat).trim() : undefined,
         }))
       : [
           {
             id: 'p1',
             box_2d: [0, 0, 1000, 1000],
             text_ids: textBoxes.map((t) => t.id),
+            story_beat:
+              rawPanels[0] &&
+              typeof (rawPanels[0] as Record<string, unknown>).story_beat ===
+                'string'
+                ? String(
+                    (rawPanels[0] as Record<string, unknown>).story_beat
+                  ).trim()
+                : undefined,
           },
         ];
 
+  const validLayouts = new Set<LayoutType>([
+    'single_standard',
+    'spread_left_then_right',
+    'spread_across_gutter',
+    'complex_custom',
+  ]);
+  const layoutType: LayoutType | undefined = validLayouts.has(
+    data.layout_type as LayoutType
+  )
+    ? (data.layout_type as LayoutType)
+    : undefined;
+
+  const panelIdSet = new Set(panels.map((p) => p.id));
+  const rawOrder = Array.isArray(data.reading_order)
+    ? data.reading_order.map((id) => String(id)).filter((id) => panelIdSet.has(id))
+    : [];
+  // Deduplicate reading_order while preserving Gemini's exact story sequence
+  const readingOrder = Array.from(new Set(rawOrder));
+  const orderRationale =
+    typeof data.order_rationale === 'string' && data.order_rationale.trim()
+      ? data.order_rationale.trim()
+      : undefined;
+
   const analysis: PageAnalysis = {
     is_splash: isSplash,
+    layout_type: layoutType,
     text_boxes: textBoxes,
     panels,
+    reading_order: readingOrder.length > 0 ? readingOrder : undefined,
+    order_rationale: orderRationale,
+    analyzedDirection: params.readingDirection,
     analysisVersion: CURRENT_ANALYSIS_VERSION,
     verifiedSplash: panels.length === 1,
     analyzedAt: Date.now(),

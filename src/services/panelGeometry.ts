@@ -427,25 +427,85 @@ export function resolveTextSafePanels(
     }
   }
 
-  // Step 3: Deterministic Reading Order (Double-Page Spread Spine Partitioning + Recursive XY-Cut!)
-  const allCombined: WorkingPanel[] = [
-    ...workingPanels,
-    ...standaloneOrphanPanels,
-  ];
+  // Step 3: Story-Aware Reading Order — TRUST Gemini's `reading_order` when present!
+  // Only fall back to rigid Spread + XY-Cut sorting if `reading_order` is missing/empty
+  // OR if the user manually flipped readingDirection away from `analysis.analyzedDirection`.
   const isDoubleSpread = Boolean(
     pageDimensions?.width &&
       pageDimensions?.height &&
       pageDimensions.width > pageDimensions.height * 1.05
   );
 
-  const orderedPanels = isDoubleSpread
-    ? sortDoubleSpreadPanels(allCombined, readingDirection)
-    : sortPanelsReadingOrder(allCombined, readingDirection);
+  const hasValidAiOrder =
+    Array.isArray(analysis.reading_order) &&
+    analysis.reading_order.length > 0 &&
+    (!analysis.analyzedDirection ||
+      analysis.analyzedDirection === readingDirection);
 
-  // Step 4: Smart Safety Padding (0.8% non-text edges, 2.2% text-adjacent edges; extra: 1.6% / 3.8%)
+  let orderedPanels: WorkingPanel[];
+
+  if (hasValidAiOrder && analysis.reading_order) {
+    const byId = new Map<string, WorkingPanel>();
+    for (const wp of workingPanels) {
+      byId.set(wp.id, wp);
+    }
+
+    const usedIds = new Set<string>();
+    const aiOrdered: WorkingPanel[] = [];
+    for (const id of analysis.reading_order) {
+      const found = byId.get(id);
+      if (found && !usedIds.has(id)) {
+        aiOrdered.push(found);
+        usedIds.add(id);
+      }
+    }
+
+    // Append any omitted panels sorted geometrically as fallback
+    const omitted = workingPanels.filter((wp) => !usedIds.has(wp.id));
+    if (omitted.length > 0) {
+      const sortedOmitted = isDoubleSpread
+        ? sortDoubleSpreadPanels(omitted, readingDirection)
+        : sortPanelsReadingOrder(omitted, readingDirection);
+      aiOrdered.push(...sortedOmitted);
+    }
+
+    // Insert any standalone orphan gutter captions in exact reading position
+    for (const orphanPanel of standaloneOrphanPanels) {
+      const oCy = (orphanPanel.safe_box[0] + orphanPanel.safe_box[2]) / 2;
+      const oCx = (orphanPanel.safe_box[1] + orphanPanel.safe_box[3]) / 2;
+      let insertAt = aiOrdered.length;
+      for (let i = 0; i < aiOrdered.length; i++) {
+        const p = aiOrdered[i];
+        const pCy = (p.safe_box[0] + p.safe_box[2]) / 2;
+        const pCx = (p.safe_box[1] + p.safe_box[3]) / 2;
+        const verticallyAbove = oCy < p.safe_box[0] + 45;
+        const sameRow = Math.abs(oCy - pCy) < 110;
+        const horizontallyBefore =
+          readingDirection === 'rtl' ? oCx > pCx : oCx < pCx;
+        if (verticallyAbove || (sameRow && horizontallyBefore)) {
+          insertAt = i;
+          break;
+        }
+      }
+      aiOrdered.splice(insertAt, 0, orphanPanel);
+    }
+
+    orderedPanels = aiOrdered;
+  } else {
+    const allCombined: WorkingPanel[] = [
+      ...workingPanels,
+      ...standaloneOrphanPanels,
+    ];
+    orderedPanels = isDoubleSpread
+      ? sortDoubleSpreadPanels(allCombined, readingDirection)
+      : sortPanelsReadingOrder(allCombined, readingDirection);
+  }
+
+  // Step 4: Smart Safety Padding + Deterministic «Never Slice Through a Speech Bubble» Edge Guard
   const artPad = paddingMode === 'extra' ? 16 : 8;
   const textPad = paddingMode === 'extra' ? 38 : 22;
   const textEdgeProximity = 24;
+  const straddleMargin = 12; // +1.2% margin around border-straddling bubbles
 
   return orderedPanels.map((wp, idx): ResolvedPanel => {
     const enclosedTextBoxes: TextBox[] = [];
@@ -454,7 +514,8 @@ export function resolveTextSafePanels(
       if (tb) enclosedTextBoxes.push(tb);
     }
 
-    const [ymin, xmin, ymax, xmax] = wp.safe_box;
+    const coreBox: Box2D = [...wp.safe_box] as Box2D;
+    const [ymin, xmin, ymax, xmax] = coreBox;
 
     let nearTop = wp.is_orphan_caption ?? false;
     let nearLeft = wp.is_orphan_caption ?? false;
@@ -474,6 +535,54 @@ export function resolveTextSafePanels(
       clamp(ymax + (nearBottom ? textPad : artPad)),
       clamp(xmax + (nearRight ? textPad : artPad)),
     ];
+
+    // «Never Slice Through a Speech Bubble» Edge Guard:
+    const coreW = Math.max(20, coreBox[3] - coreBox[1]);
+    const coreH = Math.max(20, coreBox[2] - coreBox[0]);
+
+    for (const tb of allTextBoxes) {
+      const tbBox = tb.box_2d;
+      const tbArea = Math.max(1, boxArea(tbBox));
+      const coreOverlapRatio = intersectionArea(coreBox, tbBox) / tbArea;
+      const paddedOverlapArea = intersectionArea(paddedBox, tbBox);
+
+      if (coreOverlapRatio >= 0.2 && coreOverlapRatio < 0.95) {
+        // Case A: True Border-Straddling Bubble -> expand touching edge(s) to enclose 100% + 1.2% margin
+        // (capped at +38% dimension growth so we never swallow a whole neighbor panel)
+        const candTop = Math.min(paddedBox[0], clamp(tbBox[0] - straddleMargin));
+        const candLeft = Math.min(paddedBox[1], clamp(tbBox[1] - straddleMargin));
+        const candBottom = Math.max(paddedBox[2], clamp(tbBox[2] + straddleMargin));
+        const candRight = Math.max(paddedBox[3], clamp(tbBox[3] + straddleMargin));
+
+        const newW = candRight - candLeft;
+        const newH = candBottom - candTop;
+        if ((newW - coreW) / coreW <= 0.38 && (newH - coreH) / coreH <= 0.38) {
+          paddedBox[0] = candTop;
+          paddedBox[1] = candLeft;
+          paddedBox[2] = candBottom;
+          paddedBox[3] = candRight;
+        }
+      } else if (coreOverlapRatio < 0.12 && paddedOverlapArea > 0) {
+        // Case B: Padding Nibble -> pull back ONLY the safety margin that poked into a neighbor's bubble!
+        const gutterGap = 2;
+        // Right margin nibbled into a bubble to the right of coreBox
+        if (tbBox[1] >= coreBox[3] - 4 && paddedBox[3] > tbBox[1]) {
+          paddedBox[3] = Math.max(coreBox[3], clamp(tbBox[1] - gutterGap));
+        }
+        // Left margin nibbled into a bubble to the left of coreBox
+        if (tbBox[3] <= coreBox[1] + 4 && paddedBox[1] < tbBox[3]) {
+          paddedBox[1] = Math.min(coreBox[1], clamp(tbBox[3] + gutterGap));
+        }
+        // Bottom margin nibbled into a bubble below coreBox
+        if (tbBox[0] >= coreBox[2] - 4 && paddedBox[2] > tbBox[0]) {
+          paddedBox[2] = Math.max(coreBox[2], clamp(tbBox[0] - gutterGap));
+        }
+        // Top margin nibbled into a bubble above coreBox
+        if (tbBox[2] <= coreBox[0] + 4 && paddedBox[0] < tbBox[2]) {
+          paddedBox[0] = Math.min(coreBox[0], clamp(tbBox[2] + gutterGap));
+        }
+      }
+    }
 
     if (paddedBox[2] - paddedBox[0] < 20) {
       paddedBox[2] = clamp(paddedBox[0] + 40);

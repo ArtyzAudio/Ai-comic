@@ -28,12 +28,20 @@ export interface TextBox {
   speaker?: string;
 }
 
+export type LayoutType =
+  | 'single_standard'
+  | 'spread_left_then_right'
+  | 'spread_across_gutter'
+  | 'complex_custom';
+
 export interface ComicPanel {
   id: string;
   /** Normalized [ymin, xmin, ymax, xmax] in range 0..1000 */
   box_2d: Box2D;
   /** IDs of text_boxes belonging to this panel */
   text_ids?: string[];
+  /** Concise 6–12 word summary of the panel's dialogue/action beat */
+  story_beat?: string;
   /** True if synthesized during client-side orphan caption recovery */
   is_orphan_caption?: boolean;
 }
@@ -65,15 +73,22 @@ export interface ResolvedPanel {
 
 export interface PageAnalysis {
   is_splash?: boolean;
+  layout_type?: LayoutType;
   text_boxes?: TextBox[];
   panels: ComicPanel[];
+  /** Story-aware ordered panel IDs returned by Gemini */
+  reading_order?: string[];
+  /** 1-sentence rationale for the story reading order */
+  order_rationale?: string;
+  /** Reading direction used when Gemini generated reading_order */
+  analyzedDirection?: ReadingDirection;
   /** Legacy or beta Russian translation bubbles */
   bubbles?: ComicBubble[];
   page_summary?: string;
   detected_tone?: string;
   new_characters?: Array<{original: string; russian: string}>;
   has_translation?: boolean;
-  /** Schema version (3 = validated splash + auto-healed multi-panel detection) */
+  /** Schema version (5 = story-aware AI reading order + never-slice-a-bubble guard) */
   analysisVersion?: number;
   /** True when a 1-panel page > 1 has been explicitly verified as a true splash or checked via forceSlice */
   verifiedSplash?: boolean;

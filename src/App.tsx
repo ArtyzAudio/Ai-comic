@@ -22,7 +22,9 @@ import {
 import {extractFilesToPages} from './services/archiveExtractor';
 import {
   analyzeComicPageWithGemini,
+  CURRENT_ANALYSIS_VERSION,
   getCustomGeminiApiKey,
+  getLastPanelStoryBeat,
   isStaticHostingEnvironment,
   isUnverifiedSinglePanelPage,
   setCustomGeminiApiKey,
@@ -468,11 +470,12 @@ export default function App() {
       );
       const isLegacySpreadUpgrade = Boolean(
         targetPage.analysis &&
-          (targetPage.analysis.analysisVersion ?? 0) < 4 &&
+          (targetPage.analysis.analysisVersion ?? 0) <
+            CURRENT_ANALYSIS_VERSION &&
           ((targetPage.width &&
             targetPage.height &&
             targetPage.width > targetPage.height * 1.05) ||
-            (targetPage.analysis.panels?.length ?? 0) >= 7)
+            (targetPage.analysis.panels?.length ?? 0) >= 2)
       );
       const effectiveForceSlice =
         forceSlice || (needsAutoHeal1of1 && !isLegacySpreadUpgrade);
@@ -519,12 +522,18 @@ export default function App() {
       );
 
       try {
+        const prevPageSummary =
+          targetPageIndex > 0
+            ? getLastPanelStoryBeat(currentPages[targetPageIndex - 1]?.analysis)
+            : undefined;
+
         const {analysis, updatedContext} = await analyzeComicPageWithGemini({
           imageBase64: targetPage.dataUrl,
           mimeType: targetPage.mimeType,
           pageIndex: targetPageIndex,
           readingDirection: currentMeta.readingDirection,
           forceSlice: effectiveForceSlice,
+          previousPageContext: prevPageSummary,
           rollingContext: currentMeta.rollingContext,
         });
 
