@@ -1,18 +1,19 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {
-  ComicBubble,
+  Box2D,
+  CinemaTransitionStyle,
   ComicPage,
   PaddingMode,
   ReadingDirection,
   ResolvedPanel,
+  TransitionSpeed,
 } from '../types/comic';
 import {resolveTextSafePanels} from '../services/panelGeometry';
 import {
   computeWholePanelCamera,
+  TRANSITION_SPEED_MS,
   type PanelSizeSettings,
 } from '../services/cameraEngine';
-import {BubbleOverlay} from './BubbleOverlay';
-import {InPlaceBubblePopLayer} from './InPlaceBubblePopLayer';
 import {
   getCachedGpuPageAsset,
   getGpuOptimizedPageAsset,
@@ -21,19 +22,127 @@ import {ZoomOut} from 'lucide-react';
 
 interface CinemaZoomViewProps {
   page: ComicPage;
-  /** -1 = full page overview ("Показать всю страницу вначале"), 0..N-1 = resolved panel index */
+  /** -1 = full page overview, 0..N-1 = resolved panel index */
   activePanelIndex: number;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
-  betaTranslationEnabled: boolean;
-  fontScaleMultiplier: number;
+  transitionStyle: CinemaTransitionStyle;
+  transitionSpeed: TransitionSpeed;
+  resetZoomLabel: string;
   onNextPanel: () => void;
   onPrevPanel: () => void;
   onToggleHud: () => void;
 }
 
+interface SpotlightLayerState {
+  id: number;
+  box: Box2D;
+}
+
+interface OutgoingPageSnapshot {
+  key: string;
+  src: string;
+  w: number;
+  h: number;
+  transformStr: string;
+  spotlightBox: Box2D | null;
+  dimOpacity: number;
+  borderColor: string;
+}
+
 const MANUAL_ZOOM_FACTOR = 1.8;
+const PAGE_CROSSFADE_MS = 340;
+const CURTAIN_BLEED_PX = 3000;
+
+const SpotlightCurtains: React.FC<{
+  box: Box2D;
+  natW: number;
+  natH: number;
+  dimOpacity: number;
+  borderColor: string;
+  opacity: number;
+  transitionMs: number;
+}> = ({box, natW, natH, dimOpacity, borderColor, opacity, transitionMs}) => {
+  const pTop = (box[0] / 1000) * natH;
+  const pLeft = (box[1] / 1000) * natW;
+  const pBottom = (box[2] / 1000) * natH;
+  const pRight = (box[3] / 1000) * natW;
+  const pH = Math.max(1, pBottom - pTop);
+  const pW = Math.max(1, pRight - pLeft);
+  const dimBg = `rgba(9, 9, 13, ${dimOpacity.toFixed(2)})`;
+
+  return (
+    <div
+      style={{
+        opacity,
+        transition:
+          transitionMs > 0
+            ? `opacity ${transitionMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
+            : 'none',
+        willChange: 'opacity',
+      }}
+      className="absolute inset-0 z-10 pointer-events-none"
+    >
+      {/* Top curtain */}
+      <div
+        style={{
+          position: 'absolute',
+          left: `${-CURTAIN_BLEED_PX}px`,
+          right: `${-CURTAIN_BLEED_PX}px`,
+          top: `${-CURTAIN_BLEED_PX}px`,
+          height: `${(CURTAIN_BLEED_PX + pTop).toFixed(1)}px`,
+          backgroundColor: dimBg,
+        }}
+      />
+      {/* Bottom curtain */}
+      <div
+        style={{
+          position: 'absolute',
+          left: `${-CURTAIN_BLEED_PX}px`,
+          right: `${-CURTAIN_BLEED_PX}px`,
+          top: `${pBottom.toFixed(1)}px`,
+          bottom: `${-CURTAIN_BLEED_PX}px`,
+          backgroundColor: dimBg,
+        }}
+      />
+      {/* Left curtain */}
+      <div
+        style={{
+          position: 'absolute',
+          left: `${-CURTAIN_BLEED_PX}px`,
+          width: `${(CURTAIN_BLEED_PX + pLeft).toFixed(1)}px`,
+          top: `${pTop.toFixed(1)}px`,
+          height: `${pH.toFixed(1)}px`,
+          backgroundColor: dimBg,
+        }}
+      />
+      {/* Right curtain */}
+      <div
+        style={{
+          position: 'absolute',
+          left: `${pRight.toFixed(1)}px`,
+          right: `${-CURTAIN_BLEED_PX}px`,
+          top: `${pTop.toFixed(1)}px`,
+          height: `${pH.toFixed(1)}px`,
+          backgroundColor: dimBg,
+        }}
+      />
+      {/* Crisp panel highlight frame */}
+      <div
+        style={{
+          position: 'absolute',
+          top: `${pTop.toFixed(1)}px`,
+          left: `${pLeft.toFixed(1)}px`,
+          width: `${pW.toFixed(1)}px`,
+          height: `${pH.toFixed(1)}px`,
+          border: `2px solid ${borderColor}`,
+          borderRadius: '4px',
+        }}
+      />
+    </div>
+  );
+};
 
 export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   page,
@@ -41,8 +150,9 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   panelSizeSettings,
   paddingMode,
   readingDirection,
-  betaTranslationEnabled,
-  fontScaleMultiplier,
+  transitionStyle,
+  transitionSpeed,
+  resetZoomLabel,
   onNextPanel,
   onPrevPanel,
   onToggleHud,
@@ -51,8 +161,6 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   const stageRef = useRef<HTMLDivElement>(null);
   const lastTapRef = useRef<{time: number; x: number; y: number} | null>(null);
   const singleTapTimerRef = useRef<number | null>(null);
-  const holdTimerRef = useRef<number | null>(null);
-  const suppressNextClickRef = useRef<boolean>(false);
 
   const touchStateRef = useRef<{
     startX: number;
@@ -73,84 +181,72 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     return {w: iw, h: ih};
   });
 
-  const [gpuAsset, setGpuAsset] = useState<{
+  // Dual-layer page buffer: active displayed page + outgoing page kept visible until incoming decodes & crossfades
+  const [displayedPage, setDisplayedPage] = useState<{
+    page: ComicPage;
     src: string;
     w: number;
     h: number;
+    panelIndex: number;
   }>(() => {
     const cached = getCachedGpuPageAsset(page.dataUrl);
-    if (cached) {
-      return {src: cached.url, w: cached.width, h: cached.height};
-    }
     return {
-      src: page.dataUrl,
-      w: page.width || 1200,
-      h: page.height || 1800,
+      page,
+      src: cached?.url || page.dataUrl,
+      w: cached?.width || page.width || 1200,
+      h: cached?.height || page.height || 1800,
+      panelIndex: activePanelIndex,
     };
   });
-  const pageNaturalSize = useMemo(
-    () => ({w: gpuAsset.w, h: gpuAsset.h}),
-    [gpuAsset.w, gpuAsset.h]
+
+  const [outgoingLayer, setOutgoingLayer] =
+    useState<OutgoingPageSnapshot | null>(null);
+  const [incomingOpacity, setIncomingOpacity] = useState<number>(1);
+  const [disableCameraTransitionOnce, setDisableCameraTransitionOnce] =
+    useState<boolean>(false);
+
+  const crossfadeCleanupTimerRef = useRef<number | null>(null);
+  const latestSnapshotRef = useRef<OutgoingPageSnapshot | null>(null);
+  const lastDisplayedPageIndexRef = useRef<number>(page.index);
+  const lastDisplayedPanelKeyRef = useRef<string>(
+    `${page.index}:${activePanelIndex}`
   );
 
-  // Optional on-demand 1.8x manual zoom (double-tap or pinch) centered on tapped natural coordinate
+  // Dual-layer pure-GPU spotlight opacity crossfade state
+  const spotlightSeqRef = useRef<number>(1);
+  const [incomingSpotlight, setIncomingSpotlight] =
+    useState<SpotlightLayerState | null>(null);
+  const [outgoingSpotlight, setOutgoingSpotlight] =
+    useState<SpotlightLayerState | null>(null);
+  const [spotlightFadeActive, setSpotlightFadeActive] = useState<boolean>(true);
+  const spotlightCleanupTimerRef = useRef<number | null>(null);
+
+  // Optional on-demand 1.8x manual zoom (double-tap or pinch)
   const [manualZoom, setManualZoom] = useState<{
     focusNatX: number;
     focusNatY: number;
   } | null>(null);
   const [isDraggingZoom, setIsDraggingZoom] = useState(false);
-  // Press-and-hold anywhere on the panel temporarily hides in-place popped bubbles to inspect raw art
-  const [isHoldingHideBubbles, setIsHoldingHideBubbles] = useState(false);
 
-  const clearHoldTimer = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-  };
+  const effectiveDurationMs =
+    transitionStyle === 'fast_snap'
+      ? 230
+      : TRANSITION_SPEED_MS[transitionSpeed] || 460;
 
-  // Resolve GPU-optimized page texture (<= 1800px wide, pre-decoded Blob URL) without blocking transitions
-  useEffect(() => {
-    let cancelled = false;
-    const cached = getCachedGpuPageAsset(page.dataUrl);
-    if (cached) {
-      setGpuAsset({src: cached.url, w: cached.width, h: cached.height});
-      return;
-    }
+  const effectiveDimOpacity =
+    transitionStyle === 'page_context'
+      ? Math.min(0.32, Math.max(0.16, (panelSizeSettings.spotlightDimOpacity / 100) * 0.42))
+      : panelSizeSettings.spotlightDimOpacity / 100;
 
-    setGpuAsset({
-      src: page.dataUrl,
-      w: page.width || 1200,
-      h: page.height || 1800,
-    });
+  const effectiveBorderColor =
+    transitionStyle === 'page_context'
+      ? 'rgba(251, 191, 36, 0.34)'
+      : 'rgba(251, 191, 36, 0.48)';
 
-    getGpuOptimizedPageAsset(page.dataUrl)
-      .then((asset) => {
-        if (!cancelled) {
-          setGpuAsset((prev) =>
-            prev.src === asset.url &&
-            prev.w === asset.width &&
-            prev.h === asset.height
-              ? prev
-              : {src: asset.url, w: asset.width, h: asset.height}
-          );
-        }
-      })
-      .catch(() => {
-        // Keep raw page.dataUrl fallback
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [page.index, page.dataUrl, page.width, page.height]);
-
-  // Automatically reset manual zoom and hold state when moving to another panel or page
+  // Reset manual zoom on page or panel change
   useEffect(() => {
     setManualZoom(null);
     setIsDraggingZoom(false);
-    setIsHoldingHideBubbles(false);
-    clearHoldTimer();
   }, [page.index, activePanelIndex]);
 
   useEffect(() => {
@@ -175,20 +271,127 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       if (singleTapTimerRef.current !== null) {
         window.clearTimeout(singleTapTimerRef.current);
       }
-      clearHoldTimer();
+      if (crossfadeCleanupTimerRef.current !== null) {
+        window.clearTimeout(crossfadeCleanupTimerRef.current);
+      }
+      if (spotlightCleanupTimerRef.current !== null) {
+        window.clearTimeout(spotlightCleanupTimerRef.current);
+      }
     };
   }, []);
 
+  // Dual-layer zero-flash page buffer AND Soft Dissolve same-page crossfade
+  useEffect(() => {
+    let cancelled = false;
+    const isPageChange = page.index !== lastDisplayedPageIndexRef.current;
+    const panelKey = `${page.index}:${activePanelIndex}`;
+    const isPanelChange = panelKey !== lastDisplayedPanelKeyRef.current;
+
+    const triggerCrossfade = (
+      nextSrc: string,
+      nextW: number,
+      nextH: number,
+      fadeMs: number
+    ) => {
+      if (crossfadeCleanupTimerRef.current !== null) {
+        window.clearTimeout(crossfadeCleanupTimerRef.current);
+      }
+      if (latestSnapshotRef.current) {
+        setOutgoingLayer({...latestSnapshotRef.current});
+      }
+      setDisableCameraTransitionOnce(true);
+      setIncomingOpacity(0);
+      setDisplayedPage({
+        page,
+        src: nextSrc,
+        w: nextW,
+        h: nextH,
+        panelIndex: activePanelIndex,
+      });
+      lastDisplayedPageIndexRef.current = page.index;
+      lastDisplayedPanelKeyRef.current = panelKey;
+
+      requestAnimationFrame(() => {
+        if (cancelled) return;
+        requestAnimationFrame(() => {
+          if (cancelled) return;
+          setIncomingOpacity(1);
+          setDisableCameraTransitionOnce(false);
+        });
+      });
+
+      crossfadeCleanupTimerRef.current = window.setTimeout(() => {
+        if (!cancelled) {
+          setOutgoingLayer(null);
+        }
+      }, fadeMs + 40);
+    };
+
+    if (isPageChange) {
+      // Keep previous page layer visible until incoming page is decoded via img.decode()!
+      const cached = getCachedGpuPageAsset(page.dataUrl);
+      if (cached) {
+        triggerCrossfade(cached.url, cached.width, cached.height, PAGE_CROSSFADE_MS);
+      } else {
+        getGpuOptimizedPageAsset(page.dataUrl)
+          .then((asset) => {
+            if (cancelled) return;
+            triggerCrossfade(asset.url, asset.width, asset.height, PAGE_CROSSFADE_MS);
+          })
+          .catch(() => {
+            if (cancelled) return;
+            triggerCrossfade(
+              page.dataUrl,
+              page.width || 1200,
+              page.height || 1800,
+              PAGE_CROSSFADE_MS
+            );
+          });
+      }
+    } else if (isPanelChange && transitionStyle === 'soft_dissolve') {
+      // Soft Dissolve regime: crossfade cleanly between panel framings without sliding camera
+      triggerCrossfade(
+        displayedPage.src,
+        displayedPage.w,
+        displayedPage.h,
+        effectiveDurationMs
+      );
+    } else {
+      // Same page update (e.g., AI analysis finished or normal camera glide panel step)
+      lastDisplayedPanelKeyRef.current = panelKey;
+      setDisplayedPage((prev) => ({
+        ...prev,
+        page,
+        panelIndex: activePanelIndex,
+      }));
+    }
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, activePanelIndex, transitionStyle]);
+
   const resolvedPanels: ResolvedPanel[] = useMemo(
-    () => resolveTextSafePanels(page.analysis, paddingMode, readingDirection),
-    [page.analysis, paddingMode, readingDirection]
+    () =>
+      resolveTextSafePanels(
+        displayedPage.page.analysis,
+        paddingMode,
+        readingDirection
+      ),
+    [displayedPage.page.analysis, paddingMode, readingDirection]
   );
 
   const activePanel: ResolvedPanel | undefined = useMemo(() => {
-    if (activePanelIndex < 0 || !page.analysis) return undefined;
-    const clamped = Math.min(activePanelIndex, resolvedPanels.length - 1);
+    if (displayedPage.panelIndex < 0 || !displayedPage.page.analysis) {
+      return undefined;
+    }
+    const clamped = Math.min(
+      displayedPage.panelIndex,
+      resolvedPanels.length - 1
+    );
     return resolvedPanels[clamped];
-  }, [activePanelIndex, page.analysis, resolvedPanels]);
+  }, [displayedPage.panelIndex, displayedPage.page.analysis, resolvedPanels]);
 
   const camera = useMemo(
     () =>
@@ -199,8 +402,8 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         stageH: viewportMetrics.h,
         viewportW: viewportMetrics.w,
         viewportH: viewportMetrics.h,
-        pageNaturalW: pageNaturalSize.w,
-        pageNaturalH: pageNaturalSize.h,
+        pageNaturalW: displayedPage.w,
+        pageNaturalH: displayedPage.h,
         maxPanelHeight: panelSizeSettings.maxPanelHeight,
         maxPanelWidth: panelSizeSettings.maxPanelWidth,
         maxZoomFactor: panelSizeSettings.maxZoomFactor,
@@ -209,23 +412,16 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       activePanel,
       resolvedPanels.length,
       viewportMetrics,
-      pageNaturalSize,
+      displayedPage.w,
+      displayedPage.h,
       panelSizeSettings.maxPanelHeight,
       panelSizeSettings.maxPanelWidth,
       panelSizeSettings.maxZoomFactor,
     ]
   );
 
-  const showInPlaceBubbles = Boolean(
-    panelSizeSettings.inPlaceBubblePopEnabled &&
-      !manualZoom &&
-      camera.needsInPlaceBubblePop &&
-      activePanel &&
-      activePanel.text_boxes.length > 0
-  );
-
-  const natW = pageNaturalSize.w;
-  const natH = pageNaturalSize.h;
+  const natW = displayedPage.w;
+  const natH = displayedPage.h;
   const baseFocusX = (camera.centerX / 1000) * natW;
   const baseFocusY = (camera.centerY / 1000) * natH;
 
@@ -239,27 +435,75 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   const ty = natH / 2 - activeFocusY;
   const transformStr = `scale(${activeScale.toFixed(4)}) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0px)`;
 
-  const translatedBubbles: ComicBubble[] = useMemo(() => {
-    if (!betaTranslationEnabled || !page.analysis?.text_boxes) return [];
-    return page.analysis.text_boxes
-      .filter((tb) => Boolean(tb.russian_text))
-      .map((tb, i) => ({
-        id: tb.id,
-        panel_id: 'p',
-        order: i + 1,
-        type:
-          tb.kind === 'caption'
-            ? 'narration'
-            : tb.kind === 'title'
-              ? 'title'
-              : 'speech',
-        box_2d: tb.box_2d,
-        speaker: tb.speaker,
-        original_text: tb.original_text || '',
-        russian_text: tb.russian_text || '',
-        style: tb.kind === 'caption' ? 'caption' : 'normal',
-      }));
-  }, [betaTranslationEnabled, page.analysis]);
+  const showSpotlight = Boolean(!camera.isFullPage && activePanel);
+  const currentSafeBox = showSpotlight && activePanel ? activePanel.safe_box : null;
+  const currentSafeBoxKey = currentSafeBox ? currentSafeBox.join(',') : 'none';
+
+  // Keep latest rendered snapshot for zero-flash outgoing page buffer
+  latestSnapshotRef.current = {
+    key: `${displayedPage.page.index}_${displayedPage.panelIndex}_${spotlightSeqRef.current}`,
+    src: displayedPage.src,
+    w: natW,
+    h: natH,
+    transformStr,
+    spotlightBox: currentSafeBox,
+    dimOpacity: effectiveDimOpacity,
+    borderColor: effectiveBorderColor,
+  };
+
+  // Dual-layer pure-GPU spotlight opacity crossfade (zero harsh jump-cut, zero geometry transition!)
+  useEffect(() => {
+    if (spotlightCleanupTimerRef.current !== null) {
+      window.clearTimeout(spotlightCleanupTimerRef.current);
+      spotlightCleanupTimerRef.current = null;
+    }
+
+    if (!currentSafeBox) {
+      setOutgoingSpotlight(null);
+      setIncomingSpotlight(null);
+      setSpotlightFadeActive(true);
+      return;
+    }
+
+    const useCrossfade =
+      transitionStyle === 'cinema_glide' || transitionStyle === 'page_context';
+
+    if (!useCrossfade || !incomingSpotlight) {
+      setOutgoingSpotlight(null);
+      setIncomingSpotlight({
+        id: ++spotlightSeqRef.current,
+        box: currentSafeBox,
+      });
+      setSpotlightFadeActive(true);
+      return;
+    }
+
+    // Move previous spotlight to outgoing layer and crossfade pure GPU opacity
+    setOutgoingSpotlight(incomingSpotlight);
+    setIncomingSpotlight({
+      id: ++spotlightSeqRef.current,
+      box: currentSafeBox,
+    });
+    setSpotlightFadeActive(false);
+
+    let raf2: number | null = null;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setSpotlightFadeActive(true);
+      });
+    });
+
+    const fadeDuration = Math.min(360, effectiveDurationMs);
+    spotlightCleanupTimerRef.current = window.setTimeout(() => {
+      setOutgoingSpotlight(null);
+    }, fadeDuration + 40);
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2 !== null) cancelAnimationFrame(raf2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSafeBoxKey, displayedPage.page.index, transitionStyle]);
 
   const zoomToScreenPoint = (clientX: number, clientY: number) => {
     const rect = stageRef.current?.getBoundingClientRect();
@@ -279,27 +523,8 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     setManualZoom({focusNatX: tappedNatX, focusNatY: tappedNatY});
   };
 
-  const startHoldToHideBubbles = () => {
-    clearHoldTimer();
-    if (!showInPlaceBubbles) return;
-    holdTimerRef.current = window.setTimeout(() => {
-      holdTimerRef.current = null;
-      setIsHoldingHideBubbles(true);
-      suppressNextClickRef.current = true;
-    }, 210);
-  };
-
-  const endHoldToHideBubbles = () => {
-    clearHoldTimer();
-    if (isHoldingHideBubbles) {
-      setIsHoldingHideBubbles(false);
-    }
-  };
-
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
-      clearHoldTimer();
-      setIsHoldingHideBubbles(false);
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       touchStateRef.current = {
@@ -315,7 +540,6 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     }
 
     if (e.touches.length === 1) {
-      startHoldToHideBubbles();
       touchStateRef.current = {
         startX: e.touches[0].clientX,
         startY: e.touches[0].clientY,
@@ -333,8 +557,6 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     if (!st) return;
 
     if (e.touches.length === 2 && st.pinchDist) {
-      clearHoldTimer();
-      setIsHoldingHideBubbles(false);
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.hypot(dx, dy);
@@ -347,13 +569,10 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       return;
     }
 
-    if (e.touches.length === 1) {
+    if (e.touches.length === 1 && manualZoom) {
       const dx = e.touches[0].clientX - st.startX;
       const dy = e.touches[0].clientY - st.startY;
-      if (Math.hypot(dx, dy) > 8) {
-        clearHoldTimer();
-      }
-      if (manualZoom && Math.hypot(dx, dy) > 6) {
+      if (Math.hypot(dx, dy) > 6) {
         st.moved = true;
         setIsDraggingZoom(true);
         const nextX = Math.max(
@@ -370,15 +589,11 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    const wasHolding = isHoldingHideBubbles;
-    endHoldToHideBubbles();
-
     const st = touchStateRef.current;
     touchStateRef.current = null;
     setIsDraggingZoom(false);
     if (!st || e.changedTouches.length === 0) return;
-
-    if (st.pinchDist !== null || manualZoom || wasHolding) return;
+    if (st.pinchDist !== null || manualZoom) return;
 
     const dx = e.changedTouches[0].clientX - st.startX;
     const dy = e.changedTouches[0].clientY - st.startY;
@@ -398,18 +613,12 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   };
 
   const handleViewportClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (suppressNextClickRef.current) {
-      suppressNextClickRef.current = false;
-      return;
-    }
-
     const now = Date.now();
     const clickX = e.clientX;
     const clickY = e.clientY;
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = (clickX - rect.left) / rect.width;
 
-    // Double-tap anywhere toggles smooth 1.8x zoom right onto the tapped area
     const prevTap = lastTapRef.current;
     if (
       prevTap &&
@@ -452,187 +661,160 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     }, 215);
   };
 
-  const showSpotlight = Boolean(!camera.isFullPage && activePanel);
+  const cameraTransitionCss =
+    isDraggingZoom ||
+    disableCameraTransitionOnce ||
+    transitionStyle === 'soft_dissolve'
+      ? 'none'
+      : transitionStyle === 'fast_snap'
+        ? 'transform 230ms cubic-bezier(0.2, 0.9, 0.25, 1)'
+        : `transform ${effectiveDurationMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`;
+
+  const pageFadeDurationMs =
+    transitionStyle === 'soft_dissolve' ? effectiveDurationMs : PAGE_CROSSFADE_MS;
+  const spotlightFadeDurationMs = Math.min(360, effectiveDurationMs);
 
   return (
     <div
       ref={containerRef}
       onClick={handleViewportClick}
-      onMouseDown={() => startHoldToHideBubbles()}
-      onMouseUp={() => endHoldToHideBubbles()}
-      onMouseLeave={() => endHoldToHideBubbles()}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      onTouchCancel={endHoldToHideBubbles}
-      className="fixed inset-0 w-full h-dvh bg-[#09090D] flex items-center justify-center overflow-hidden touch-none select-none cursor-pointer"
+      className="fixed inset-0 w-full h-[100dvh] bg-[#09090D] flex items-center justify-center overflow-hidden touch-none select-none cursor-pointer"
     >
-      {/* Active Panel Native-Resolution Camera Stage */}
       <div
         ref={stageRef}
         className="w-full h-full flex items-center justify-center overflow-hidden relative"
       >
+        {/* OUTGOING PAGE / DISSOLVE LAYER (stays mounted until incoming finishes crossfade -> ZERO black flash!) */}
+        {outgoingLayer && (
+          <div className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0">
+            <div
+              style={{
+                width: `${outgoingLayer.w}px`,
+                height: `${outgoingLayer.h}px`,
+                maxWidth: 'none',
+                maxHeight: 'none',
+                flexShrink: 0,
+                transform: outgoingLayer.transformStr,
+                transformOrigin: '50% 50%',
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
+                contain: 'layout style paint',
+              }}
+              className="relative"
+            >
+              <img
+                src={outgoingLayer.src}
+                alt=""
+                decoding="async"
+                referrerPolicy="no-referrer"
+                style={{
+                  width: `${outgoingLayer.w}px`,
+                  height: `${outgoingLayer.h}px`,
+                  maxWidth: 'none',
+                  maxHeight: 'none',
+                }}
+                className="block pointer-events-none select-none"
+              />
+              {outgoingLayer.spotlightBox && (
+                <SpotlightCurtains
+                  box={outgoingLayer.spotlightBox}
+                  natW={outgoingLayer.w}
+                  natH={outgoingLayer.h}
+                  dimOpacity={outgoingLayer.dimOpacity}
+                  borderColor={outgoingLayer.borderColor}
+                  opacity={1}
+                  transitionMs={0}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ACTIVE PAGE LAYER (single GPU-composited transform + smooth opacity crossfade) */}
         <div
           style={{
-            width: `${natW}px`,
-            height: `${natH}px`,
-            maxWidth: 'none',
-            maxHeight: 'none',
-            flexShrink: 0,
-            transform: transformStr,
-            transformOrigin: '50% 50%',
-            transition: isDraggingZoom
-              ? 'none'
-              : 'transform 230ms cubic-bezier(0.2, 0.9, 0.25, 1)',
-            willChange: 'transform',
-            backfaceVisibility: 'hidden',
-            WebkitBackfaceVisibility: 'hidden',
-            contain: 'layout style paint',
+            opacity: incomingOpacity,
+            transition: outgoingLayer
+              ? `opacity ${pageFadeDurationMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
+              : 'none',
+            willChange: outgoingLayer ? 'opacity' : 'auto',
           }}
-          className="relative"
+          className="absolute inset-0 flex items-center justify-center overflow-hidden z-10"
         >
-          <img
-            src={gpuAsset.src}
-            alt={page.name}
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onLoad={(e) => {
-              const img = e.currentTarget;
-              if (img.naturalWidth && img.naturalHeight) {
-                setGpuAsset((prev) =>
-                  prev.w === img.naturalWidth && prev.h === img.naturalHeight
-                    ? prev
-                    : {...prev, w: img.naturalWidth, h: img.naturalHeight}
-                );
-              }
-            }}
+          <div
             style={{
               width: `${natW}px`,
               height: `${natH}px`,
               maxWidth: 'none',
               maxHeight: 'none',
+              flexShrink: 0,
+              transform: transformStr,
+              transformOrigin: '50% 50%',
+              transition: cameraTransitionCss,
+              willChange: 'transform',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
+              contain: 'layout style paint',
             }}
-            className="block pointer-events-none select-none"
-          />
+            className="relative"
+          >
+            <img
+              src={displayedPage.src}
+              alt={displayedPage.page.name}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                if (img.naturalWidth && img.naturalHeight) {
+                  setDisplayedPage((prev) =>
+                    prev.w === img.naturalWidth && prev.h === img.naturalHeight
+                      ? prev
+                      : {...prev, w: img.naturalWidth, h: img.naturalHeight}
+                  );
+                }
+              }}
+              style={{
+                width: `${natW}px`,
+                height: `${natH}px`,
+                maxWidth: 'none',
+                maxHeight: 'none',
+              }}
+              className="block pointer-events-none select-none"
+            />
 
-          {/* Zero-repaint 4-curtain spotlight mask inside the SAME GPU-transformed stage (NO geometry transition, NO 9999px box-shadow!) */}
-          {showSpotlight && activePanel && (() => {
-            const pTop = (activePanel.safe_box[0] / 1000) * natH;
-            const pLeft = (activePanel.safe_box[1] / 1000) * natW;
-            const pBottom = (activePanel.safe_box[2] / 1000) * natH;
-            const pRight = (activePanel.safe_box[3] / 1000) * natW;
-            const pH = Math.max(1, pBottom - pTop);
-            const pW = Math.max(1, pRight - pLeft);
-            const dimBg = `rgba(9, 9, 13, ${(panelSizeSettings.spotlightDimOpacity / 100).toFixed(2)})`;
-            const bleed = 3000;
+            {/* Dual-layer pure-GPU spotlight opacity crossfade (NO geometry transitions!) */}
+            {outgoingSpotlight && (
+              <SpotlightCurtains
+                key={`out-${outgoingSpotlight.id}`}
+                box={outgoingSpotlight.box}
+                natW={natW}
+                natH={natH}
+                dimOpacity={effectiveDimOpacity}
+                borderColor={effectiveBorderColor}
+                opacity={spotlightFadeActive ? 0 : 1}
+                transitionMs={spotlightFadeDurationMs}
+              />
+            )}
 
-            return (
-              <div
-                style={{transition: 'none'}}
-                className="absolute inset-0 z-10 pointer-events-none"
-              >
-                {/* Top curtain */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: `${-bleed}px`,
-                    right: `${-bleed}px`,
-                    top: `${-bleed}px`,
-                    height: `${(bleed + pTop).toFixed(1)}px`,
-                    backgroundColor: dimBg,
-                    transition: 'none',
-                  }}
-                />
-                {/* Bottom curtain */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: `${-bleed}px`,
-                    right: `${-bleed}px`,
-                    top: `${pBottom.toFixed(1)}px`,
-                    bottom: `${-bleed}px`,
-                    backgroundColor: dimBg,
-                    transition: 'none',
-                  }}
-                />
-                {/* Left curtain */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: `${-bleed}px`,
-                    width: `${(bleed + pLeft).toFixed(1)}px`,
-                    top: `${pTop.toFixed(1)}px`,
-                    height: `${pH.toFixed(1)}px`,
-                    backgroundColor: dimBg,
-                    transition: 'none',
-                  }}
-                />
-                {/* Right curtain */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: `${pRight.toFixed(1)}px`,
-                    right: `${-bleed}px`,
-                    top: `${pTop.toFixed(1)}px`,
-                    height: `${pH.toFixed(1)}px`,
-                    backgroundColor: dimBg,
-                    transition: 'none',
-                  }}
-                />
-                {/* Crisp 2px active panel frame */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: `${pTop.toFixed(1)}px`,
-                    left: `${pLeft.toFixed(1)}px`,
-                    width: `${pW.toFixed(1)}px`,
-                    height: `${pH.toFixed(1)}px`,
-                    border: '2px solid rgba(251, 191, 36, 0.48)',
-                    borderRadius: '4px',
-                    transition: 'none',
-                  }}
-                />
-              </div>
-            );
-          })()}
-
-          {/* Optional Beta Russian translation overlays */}
-          {betaTranslationEnabled &&
-            translatedBubbles.map((bubble) => {
-              const [ymin, xmin, ymax, xmax] = bubble.box_2d;
-              return (
-                <BubbleOverlay
-                  key={bubble.id}
-                  bubble={bubble}
-                  topPct={ymin / 10}
-                  leftPct={xmin / 10}
-                  widthPct={(xmax - xmin) / 10}
-                  heightPct={(ymax - ymin) / 10}
-                  showTranslation={true}
-                  fontScaleMultiplier={fontScaleMultiplier}
-                />
-              );
-            })}
+            {incomingSpotlight && (
+              <SpotlightCurtains
+                key={`in-${incomingSpotlight.id}`}
+                box={incomingSpotlight.box}
+                natW={natW}
+                natH={natH}
+                dimOpacity={effectiveDimOpacity}
+                borderColor={effectiveBorderColor}
+                opacity={spotlightFadeActive ? 1 : 0}
+                transitionMs={
+                  outgoingSpotlight ? spotlightFadeDurationMs : 0
+                }
+              />
+            )}
+          </div>
         </div>
-
-        {/* In-Place Smart Bubble Magnification («Увеличивать мелкие пузыри на месте») — 0ms pure CSS GPU crop */}
-        {showInPlaceBubbles && activePanel && (
-          <InPlaceBubblePopLayer
-            pageDataUrl={gpuAsset.src}
-            pageNaturalW={natW}
-            pageNaturalH={natH}
-            stageW={viewportMetrics.w}
-            stageH={viewportMetrics.h}
-            cameraCenterX={camera.centerX}
-            cameraCenterY={camera.centerY}
-            finalScale={camera.scale}
-            basePageScale={camera.basePageScale}
-            inPlaceBubbleScale={panelSizeSettings.inPlaceBubbleScale}
-            textBoxes={activePanel.text_boxes}
-            hiddenByHold={isHoldingHideBubbles}
-            popDelayMs={230}
-          />
-        )}
       </div>
 
       {/* Subtle reset pill shown ONLY when manual 1.8x zoom is active */}
@@ -646,7 +828,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           className="fixed bottom-14 right-3 z-30 h-9 px-3 rounded-xl bg-[#0B0B10]/92 hover:bg-[#161622] border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl cursor-pointer"
         >
           <ZoomOut className="w-3.5 h-3.5" />
-          <span>Сброс 1×</span>
+          <span>{resetZoomLabel}</span>
         </button>
       )}
     </div>

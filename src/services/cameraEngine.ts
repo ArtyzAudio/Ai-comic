@@ -1,4 +1,9 @@
-import type {ResolvedPanel} from '../types/comic';
+import type {
+  CinemaTransitionStyle,
+  ReadingMode,
+  ResolvedPanel,
+  TransitionSpeed,
+} from '../types/comic';
 
 export type PanelSizePresetId = 'book' | 'comfort' | 'large';
 
@@ -9,60 +14,58 @@ export interface PanelSizeSettings {
   maxPanelWidth: number;
   /** Safety zoom ceiling for small/narrow panels relative to basePageScale (1.30..2.40, default 1.85) */
   maxZoomFactor: number;
-  /** In-place speech bubble magnification for small-scale panels (default true) */
-  inPlaceBubblePopEnabled: boolean;
-  /** In-place magnification scale for bubbles in small-scale panels (1.15..1.65, default 1.38) */
-  inPlaceBubbleScale: number;
   /** Opacity percentage (0..95, default 78) of the dark cinema mask around the active panel */
   spotlightDimOpacity: number;
 }
 
+export interface ReaderRegimeSettings {
+  readingMode: ReadingMode;
+  transitionStyle: CinemaTransitionStyle;
+  transitionSpeed: TransitionSpeed;
+  fullPageSpread: boolean;
+}
+
 export const PANEL_SIZE_SETTINGS_STORAGE_KEY =
   'comix_ai_panel_size_settings_v3';
+export const READER_REGIME_STORAGE_KEY = 'comix_ai_reader_regime_v1';
 
 export const DEFAULT_PANEL_SIZE_SETTINGS: PanelSizeSettings = {
   maxPanelHeight: 58,
   maxPanelWidth: 82,
   maxZoomFactor: 1.85,
-  inPlaceBubblePopEnabled: true,
-  inPlaceBubbleScale: 1.38,
   spotlightDimOpacity: 78,
+};
+
+export const TRANSITION_SPEED_MS: Record<TransitionSpeed, number> = {
+  calm: 640,
+  smooth: 460,
+  fast: 240,
 };
 
 export const PANEL_SIZE_PRESETS: Record<
   PanelSizePresetId,
   {
-    label: string;
     maxPanelHeight: number;
     maxPanelWidth: number;
     maxZoomFactor: number;
   }
 > = {
   book: {
-    label: 'Книжный',
     maxPanelHeight: 50,
     maxPanelWidth: 76,
     maxZoomFactor: 1.6,
   },
   comfort: {
-    label: 'Комфорт',
     maxPanelHeight: 58,
     maxPanelWidth: 82,
     maxZoomFactor: 1.85,
   },
   large: {
-    label: 'Крупно',
     maxPanelHeight: 74,
     maxPanelWidth: 90,
     maxZoomFactor: 2.15,
   },
 };
-
-/**
- * Only activate In-Place Smart Bubble Magnification when finalScale < basePageScale * 1.32
- * AND the panel has text_boxes.
- */
-export const IN_PLACE_BUBBLE_POP_TRIGGER_RATIO = 1.32;
 
 function clampNum(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
@@ -95,19 +98,6 @@ export function sanitizePanelSizeSettings(
           2.4
         ) * 100
       ) / 100,
-    inPlaceBubblePopEnabled:
-      raw.inPlaceBubblePopEnabled !== undefined
-        ? Boolean(raw.inPlaceBubblePopEnabled)
-        : DEFAULT_PANEL_SIZE_SETTINGS.inPlaceBubblePopEnabled,
-    inPlaceBubbleScale:
-      Math.round(
-        clampNum(
-          raw.inPlaceBubbleScale ??
-            DEFAULT_PANEL_SIZE_SETTINGS.inPlaceBubbleScale,
-          1.15,
-          1.65
-        ) * 100
-      ) / 100,
     spotlightDimOpacity: Math.round(
       clampNum(
         raw.spotlightDimOpacity ??
@@ -137,6 +127,70 @@ export function savePanelSizeSettings(settings: PanelSizeSettings): void {
     window.localStorage.setItem(
       PANEL_SIZE_SETTINGS_STORAGE_KEY,
       JSON.stringify(sanitizePanelSizeSettings(settings))
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+const VALID_MODES = new Set<ReadingMode>([
+  'cinema_zoom',
+  'tablet_pro',
+  'smart_grid',
+  'soft_stage',
+  'full_page',
+]);
+const VALID_TRANSITIONS = new Set<CinemaTransitionStyle>([
+  'cinema_glide',
+  'page_context',
+  'soft_dissolve',
+  'fast_snap',
+]);
+const VALID_SPEEDS = new Set<TransitionSpeed>(['calm', 'smooth', 'fast']);
+
+export function getDefaultReadingModeForViewport(): ReadingMode {
+  if (typeof window === 'undefined') return 'cinema_zoom';
+  return 'cinema_zoom';
+}
+
+export function loadSavedReaderRegime(): ReaderRegimeSettings {
+  const fallback: ReaderRegimeSettings = {
+    readingMode: getDefaultReadingModeForViewport(),
+    transitionStyle: 'cinema_glide',
+    transitionSpeed: 'smooth',
+    fullPageSpread: false,
+  };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(READER_REGIME_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<ReaderRegimeSettings>;
+    return {
+      readingMode:
+        parsed.readingMode && VALID_MODES.has(parsed.readingMode)
+          ? parsed.readingMode
+          : fallback.readingMode,
+      transitionStyle:
+        parsed.transitionStyle && VALID_TRANSITIONS.has(parsed.transitionStyle)
+          ? parsed.transitionStyle
+          : fallback.transitionStyle,
+      transitionSpeed:
+        parsed.transitionSpeed && VALID_SPEEDS.has(parsed.transitionSpeed)
+          ? parsed.transitionSpeed
+          : fallback.transitionSpeed,
+      fullPageSpread: Boolean(parsed.fullPageSpread),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveReaderRegime(regime: ReaderRegimeSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      READER_REGIME_STORAGE_KEY,
+      JSON.stringify(regime)
     );
   } catch {
     // Ignore storage errors
@@ -181,8 +235,6 @@ export interface WholePanelCameraResult {
   renderedPanelH: number;
   /** True if showing full-page overview or single-panel splash cover */
   isFullPage: boolean;
-  /** True when finalScale < basePageScale * 1.32 and panel has speech bubbles */
-  needsInPlaceBubblePop: boolean;
 }
 
 export interface ComputeWholePanelCameraParams {
@@ -201,8 +253,8 @@ export interface ComputeWholePanelCameraParams {
 
 /**
  * Smart Visual-Balance Panel Sizing Engine:
- * - Large tall panels (e.g. 54% W × 39% H) are cleanly stopped by maxPanelHeight (default 58% portrait / scaled in landscape) -> calm book size, never giant full-screen.
- * - Narrow/small panels (e.g. 38% W × 32% H) are allowed up to maxZoomFactor (1.85x) until reaching maxPanelHeight -> ~70% width, crisp and comfortable, never tiny postage stamps.
+ * - Large tall panels are cleanly stopped by maxPanelHeight (default 58% portrait / scaled in landscape) -> calm book size, never giant full-screen.
+ * - Narrow/small panels are allowed up to maxZoomFactor (1.85x) until reaching maxPanelHeight -> crisp and comfortable, never tiny postage stamps.
  * - Wide full-width panels (>= 72% page width) cleanly fill up to 96% width.
  * - Textless action panels stay slightly calmer automatically (0.90x balanced fit / 1.45x basePageScale cap).
  */
@@ -233,7 +285,6 @@ export function computeWholePanelCamera(
   const shortSide = Math.min(vpW, vpH);
   const basePageScale = shortSide / pageNaturalWidth;
 
-  // Detect the page's actual comic art width (ignore tiny outer white borders by allowing wide panels up to 96% width!)
   const naturalPageFit = Math.min(
     (safeStageW * 0.96) / pageNaturalWidth,
     (safeStageH * 0.94) / pageNaturalHeight
@@ -253,7 +304,6 @@ export function computeWholePanelCamera(
       renderedPanelW: pageNaturalWidth * naturalPageFit,
       renderedPanelH: pageNaturalHeight * naturalPageFit,
       isFullPage: true,
-      needsInPlaceBubblePop: false,
     };
   }
 
@@ -270,7 +320,6 @@ export function computeWholePanelCamera(
 
   const clampedMaxW = clampNum(maxPanelWidth, 55, 96);
   const clampedMaxH = clampNum(maxPanelHeight, 40, 88);
-  // In landscape orientation (wider than tall), map portrait 58% default proportionally toward 80% so short landscape height doesn't starve tall panels
   const isLandscapeStage = safeStageW > safeStageH * 1.08;
   const effectiveMaxHeightPct = isLandscapeStage
     ? clampNum(Math.round(clampedMaxH * (80 / 58)), 52, 92)
@@ -285,7 +334,6 @@ export function computeWholePanelCamera(
   const fitBalanced = Math.min(targetMaxW / panelW, targetMaxH / panelH);
   const capMicroZoom = basePageScale * clampNum(maxZoomFactor, 1.3, 2.4);
 
-  // Textless / purely visual action panels (text_boxes.length === 0) stay slightly calmer
   const isTextless = !panel.text_boxes || panel.text_boxes.length === 0;
   const balancedScale = isTextless
     ? Math.min(fitBalanced * 0.9, basePageScale * 1.45)
@@ -295,12 +343,6 @@ export function computeWholePanelCamera(
     fitFullViewport,
     Math.max(naturalPageFit, balancedScale)
   );
-
-  const hasTextBoxes =
-    Array.isArray(panel.text_boxes) && panel.text_boxes.length > 0;
-  const needsInPlaceBubblePop =
-    hasTextBoxes &&
-    finalScale < basePageScale * IN_PLACE_BUBBLE_POP_TRIGGER_RATIO;
 
   return {
     centerX: (xmin + xmax) / 2,
@@ -312,6 +354,5 @@ export function computeWholePanelCamera(
     renderedPanelW: panelW * finalScale,
     renderedPanelH: panelH * finalScale,
     isFullPage: false,
-    needsInPlaceBubblePop,
   };
 }

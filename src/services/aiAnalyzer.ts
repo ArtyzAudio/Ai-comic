@@ -7,6 +7,7 @@ import type {
   TextBox,
   TextBoxKind,
 } from '../types/comic';
+import {getTranslations, loadSavedLanguage} from '../i18n';
 
 export const CURRENT_ANALYSIS_VERSION = 3;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
@@ -133,9 +134,7 @@ interface PageAnalysisRequestPayload {
   mimeType: string;
   pageIndex: number;
   readingDirection: ReadingDirection;
-  includeTranslation: boolean;
   forceSlice: boolean;
-  rollingContext: RollingStoryContext;
 }
 
 const DIRECT_FALLBACK_MODELS: Array<{
@@ -151,13 +150,7 @@ const DIRECT_FALLBACK_MODELS: Array<{
 ];
 
 function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
-  const {
-    pageIndex,
-    readingDirection,
-    includeTranslation,
-    forceSlice,
-    rollingContext,
-  } = payload;
+  const {pageIndex, readingDirection, forceSlice} = payload;
 
   const dirInstruction =
     readingDirection === 'rtl'
@@ -168,7 +161,7 @@ function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
     ? `\nCRITICAL OVERRIDE (FORCE SLICE): This page clearly has multiple panels with dialogue — find EVERY individual panel box, do NOT return 1 full-page box and do NOT set is_splash to true! Carefully locate and return EVERY individual panel on this page in reading order (e.g. 2x2, 3x2, 6-panel grid, or horizontal/vertical strips), even if clouds, smoke, borders, or background elements overlap gutters.`
     : '';
 
-  const geometryOnlyPrompt = `You are a high-precision comic book page layout & geometry analyzer. Analyze Page #${pageIndex + 1}.
+  const promptText = `You are a high-precision comic book page layout & geometry analyzer. Analyze Page #${pageIndex + 1}.
 READING ORDER: ${dirInstruction}.
 Return ONLY strict JSON with 0-1000 normalized bounding boxes [ymin, xmin, ymax, xmax].
 
@@ -176,36 +169,12 @@ RULES:
 1. is_splash: Set is_splash to true ONLY for a cover, credits/text page, or a true single-illustration page with NO multiple separate panel boxes. Even if clouds, smoke, water, or explosions bleed across gutters, if there are 2 or more separate story panels or separate framed scenes, you MUST set is_splash to false and return EVERY panel!
 2. text_boxes: Detect EVERY speech bubble, thought bubble, narration caption box, floating gutter caption (even in black/white margin space between panels!), and major title on the ENTIRE page.
    - Each item: { id: "t1", box_2d: [ymin, xmin, ymax, xmax], kind: "bubble" | "caption" | "title" }.
-   - Make box_2d tightly enclose the full bubble/caption border AND any text inside it so nothing gets cut off.
+   - Make box_2d tightly enclose the full bubble/caption border AND any text inside it so panel cropping never clips dialogue.
 3. panels: Scan the comic page systematically row by row, ${readingDirection === 'rtl' ? 'right to left' : 'left to right'}.
    - Pay special attention to rows with 3 narrow side-by-side vertical panels — do NOT skip the rightmost or leftmost narrow panel! Every drawn panel and every speech bubble/narration box on the page MUST be accounted for.
    - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"] }.
    - CRITICAL: In text_ids, link EVERY text_box belonging to that panel — including speech bubbles protruding past the panel border AND any floating narration/gutter caption positioned immediately above, below, or beside that panel!
    - Only if is_splash is strictly true (cover or single illustration with zero multi-panel layout), return one panel p1 with box_2d [0, 0, 1000, 1000].${forceSliceDirective}`;
-
-  const glossaryEntries = rollingContext?.characterGlossary
-    ? Object.entries(rollingContext.characterGlossary)
-        .map(([en, ru]) => `${en} -> ${ru}`)
-        .join(', ')
-    : 'empty';
-
-  const promptText = includeTranslation
-    ? `${geometryOnlyPrompt}\n4. TRANSLATION BETA ENABLED: For each item in text_boxes, ALSO extract original_text and provide a concise, natural Russian comic translation in russian_text (normal sentence case for dialogue, uppercase only for titles/shouts; same or fewer words than English). Glossary: ${glossaryEntries}.`
-    : geometryOnlyPrompt;
-
-  const textBoxProperties: Record<string, unknown> = {
-    id: {type: 'STRING'},
-    box_2d: {type: 'ARRAY', items: {type: 'INTEGER'}},
-    kind: {type: 'STRING'},
-  };
-  const textBoxRequired = ['id', 'box_2d', 'kind'];
-
-  if (includeTranslation) {
-    textBoxProperties.original_text = {type: 'STRING'};
-    textBoxProperties.russian_text = {type: 'STRING'};
-    textBoxProperties.speaker = {type: 'STRING'};
-    textBoxRequired.push('original_text', 'russian_text');
-  }
 
   const responseSchema = {
     type: 'OBJECT',
@@ -215,8 +184,12 @@ RULES:
         type: 'ARRAY',
         items: {
           type: 'OBJECT',
-          properties: textBoxProperties,
-          required: textBoxRequired,
+          properties: {
+            id: {type: 'STRING'},
+            box_2d: {type: 'ARRAY', items: {type: 'INTEGER'}},
+            kind: {type: 'STRING'},
+          },
+          required: ['id', 'box_2d', 'kind'],
         },
       },
       panels: {
@@ -363,13 +336,11 @@ async function requestPageAnalysisDirectFromBrowser(
   }
 
   if (invalidKeyError) {
-    throw new Error(
-      'Неверный Gemini API Key. Проверьте ключ в «Настройки → Ещё».'
-    );
+    throw new Error(getTranslations(loadSavedLanguage()).errAiInvalidKey);
   }
 
   if (!responseText) {
-    throw new Error('Сервер ИИ временно перегружен. Нажмите «Повторить».');
+    throw new Error(getTranslations(loadSavedLanguage()).errAiOverloaded);
   }
 
   let rawText = responseText
@@ -392,7 +363,6 @@ async function requestPageAnalysisDirectFromBrowser(
   return {
     ...parsed,
     is_splash: safeIsSplash,
-    has_translation: Boolean(payload.includeTranslation),
   };
 }
 
@@ -421,14 +391,15 @@ async function safeParseBackendJson(
         // Fall through to clean Russian error below
       }
     }
+    const tr = getTranslations(loadSavedLanguage());
     return {
       parsed: {
         error:
           response.status === 413
-            ? 'Размер запроса превысил лимит сервера.'
+            ? tr.errRequestTooLarge
             : response.status === 404
-              ? 'Сервер /api не найден (статический хостинг). Введите свой бесплатный Gemini API Key в «Настройки → Ещё».'
-              : 'Сервер ИИ временно перегружен. Нажмите «Повторить».',
+              ? tr.errServerUnavailable
+              : tr.errAiOverloaded,
       },
       isNonJsonHtml: true,
     };
@@ -442,7 +413,7 @@ async function safeParseBackendJson(
   } catch {
     return {
       parsed: {
-        error: 'Сервер ИИ временно перегружен. Нажмите «Повторить».',
+        error: getTranslations(loadSavedLanguage()).errAiOverloaded,
       },
       isNonJsonHtml: true,
     };
@@ -452,6 +423,8 @@ async function safeParseBackendJson(
 async function requestPageAnalysisFromBackend(
   payload: PageAnalysisRequestPayload
 ): Promise<Record<string, unknown>> {
+  const tr = getTranslations(loadSavedLanguage());
+
   // If user configured a custom Gemini API key (saved in localStorage), call Gemini directly from browser!
   const customKey = getCustomGeminiApiKey();
   if (customKey) {
@@ -460,12 +433,10 @@ async function requestPageAnalysisFromBackend(
 
   // On static hosting (e.g. GitHub Pages), never call /api/analyze-page to avoid 404s.
   if (isStaticHostingEnvironment()) {
-    throw new Error(
-      'Не указан Gemini API ключ. Введите бесплатный ключ в «Настройки → Ещё».'
-    );
+    throw new Error(tr.errAiNoKey);
   }
 
-  let lastError = 'Сервер ИИ временно перегружен. Нажмите «Повторить».';
+  let lastError = tr.errAiOverloaded;
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     let response: Response;
@@ -473,11 +444,18 @@ async function requestPageAnalysisFromBackend(
       response = await fetch('/api/analyze-page', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...payload,
+          includeTranslation: false,
+          rollingContext: {
+            previousSummary: '',
+            characterGlossary: {},
+            tone: '',
+          },
+        }),
       });
     } catch {
-      lastError =
-        'Не удалось связаться с сервером /api. Для статического хостинга укажите свой Gemini API Key в «Настройки → Ещё».';
+      lastError = tr.errServerUnavailable;
       if (attempt < 2) {
         await new Promise((r) => setTimeout(r, 900));
         continue;
@@ -495,9 +473,7 @@ async function requestPageAnalysisFromBackend(
     // If static host returned HTML (e.g. SPA fallback index.html on 200/404), stop retrying immediately
     if (isNonJsonHtml && (response.status === 404 || response.status === 200)) {
       backendUnavailableDetected = true;
-      throw new Error(
-        'Сервер /api недоступен (статический хостинг). Добавьте свой бесплатный Gemini API Key в «Настройки → Ещё».'
-      );
+      throw new Error(tr.errServerUnavailable);
     }
 
     const rawErr = String(parsedJson.error || '');
@@ -509,9 +485,9 @@ async function requestPageAnalysisFromBackend(
       rawErr.includes('UNAVAILABLE') ||
       rawErr.includes('429')
     ) {
-      lastError = 'Сервер ИИ временно перегружен. Нажмите «Повторить».';
+      lastError = tr.errAiOverloaded;
     } else {
-      lastError = rawErr || 'Не удалось проанализировать страницу.';
+      lastError = rawErr || tr.errAiNoPanels;
     }
 
     if (attempt < 2) {
@@ -551,13 +527,13 @@ export async function analyzeComicPageWithGemini(params: {
   mimeType: string;
   pageIndex: number;
   readingDirection: ReadingDirection;
-  includeTranslation?: boolean;
   forceSlice?: boolean;
   rollingContext: RollingStoryContext;
 }): Promise<{
   analysis: PageAnalysis;
   updatedContext: RollingStoryContext;
 }> {
+  const tr = getTranslations(loadSavedLanguage());
   const {base64DataUrl, mimeType: compressedMime} = await downscaleImageForAI(
     params.imageBase64,
     896,
@@ -571,17 +547,13 @@ export async function analyzeComicPageWithGemini(params: {
     mimeType: compressedMime,
     pageIndex: params.pageIndex,
     readingDirection: params.readingDirection,
-    includeTranslation: Boolean(params.includeTranslation),
     forceSlice: usedForceSlice,
-    rollingContext: params.rollingContext,
   });
 
   let rawPanels = Array.isArray(data.panels) ? data.panels : [];
   let rawTextBoxes = Array.isArray(data.text_boxes) ? data.text_boxes : [];
 
-  // Smart Splash Validation + Auto-Retry:
-  // Whenever Gemini returns <= 1 panel on any page > 1 (pageIndex >= 1) and detected >= 4 text_boxes
-  // (a multi-dialogue comic page, NOT a poster!) or returned 0 panels, automatically retry once with forceSlice: true!
+  // Smart Splash Validation + Auto-Retry
   const isDoubtfulSinglePanel =
     params.pageIndex > 0 &&
     !usedForceSlice &&
@@ -596,9 +568,7 @@ export async function analyzeComicPageWithGemini(params: {
         mimeType: compressedMime,
         pageIndex: params.pageIndex,
         readingDirection: params.readingDirection,
-        includeTranslation: Boolean(params.includeTranslation),
         forceSlice: true,
-        rollingContext: params.rollingContext,
       });
       const retryPanels = Array.isArray(retryData.panels)
         ? retryData.panels
@@ -612,16 +582,15 @@ export async function analyzeComicPageWithGemini(params: {
         usedForceSlice = true;
       }
     } catch {
-      // If initial response was empty and retry also failed, throw so we NEVER cache an errored 1/1 fallback
       if (rawPanels.length === 0 && !data.is_splash) {
-        throw new Error('Сервер ИИ временно перегружен. Нажмите «Повторить».');
+        throw new Error(tr.errAiOverloaded);
       }
     }
   }
 
   // NEVER save a fallback 1/1 panel if Gemini returned zero panels on a non-splash page
   if (rawPanels.length === 0 && !data.is_splash) {
-    throw new Error('Не удалось распознать кадры страницы. Нажмите «Повторить».');
+    throw new Error(tr.errAiNoPanels);
   }
 
   const isSplash =
@@ -635,13 +604,6 @@ export async function analyzeComicPageWithGemini(params: {
       kind: validKinds.has(tb.kind as TextBoxKind)
         ? (tb.kind as TextBoxKind)
         : 'bubble',
-      original_text: tb.original_text
-        ? String(tb.original_text).trim()
-        : undefined,
-      russian_text: tb.russian_text
-        ? String(tb.russian_text).trim()
-        : undefined,
-      speaker: tb.speaker ? String(tb.speaker).trim() : undefined,
     })
   );
 
@@ -666,7 +628,6 @@ export async function analyzeComicPageWithGemini(params: {
     is_splash: isSplash,
     text_boxes: textBoxes,
     panels,
-    has_translation: Boolean(params.includeTranslation || data.has_translation),
     analysisVersion: CURRENT_ANALYSIS_VERSION,
     verifiedSplash: panels.length === 1,
     analyzedAt: Date.now(),

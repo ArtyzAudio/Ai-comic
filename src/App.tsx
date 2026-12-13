@@ -1,10 +1,12 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {
+  CinemaTransitionStyle,
   ComicMeta,
   ComicPage,
   PaddingMode,
   ReadingDirection,
   ReadingMode,
+  TransitionSpeed,
 } from './types/comic';
 import {
   buildComicId,
@@ -30,10 +32,13 @@ import {predecodePageImage} from './services/panelCropper';
 import {
   getActivePresetId,
   loadSavedPanelSizeSettings,
+  loadSavedReaderRegime,
   PANEL_SIZE_PRESETS,
   savePanelSizeSettings,
+  saveReaderRegime,
   type PanelSizePresetId,
   type PanelSizeSettings,
+  type ReaderRegimeSettings,
 } from './services/cameraEngine';
 import {exportComicAsCbzBlob, generateDemoComicData} from './services/demoComic';
 import {LibraryScreen} from './components/LibraryScreen';
@@ -41,6 +46,14 @@ import {ApiKeyModal} from './components/ApiKeyModal';
 import {TabletProView} from './components/TabletProView';
 import {SmartGridView} from './components/SmartGridView';
 import {CinemaZoomView} from './components/CinemaZoomView';
+import {SoftStageView} from './components/SoftStageView';
+import {FullPageView} from './components/FullPageView';
+import {
+  getTranslations,
+  loadSavedLanguage,
+  saveLanguage,
+  type AppLanguage,
+} from './i18n';
 import {
   AlertCircle,
   ArrowLeft,
@@ -95,6 +108,18 @@ function isRegularIOSSafariTab(): boolean {
 }
 
 export default function App() {
+  const [lang, setLang] = useState<AppLanguage>(loadSavedLanguage);
+  const tr = useMemo(() => getTranslations(lang), [lang]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const handleChangeLanguage = useCallback((nextLang: AppLanguage) => {
+    setLang(nextLang);
+    saveLanguage(nextLang);
+  }, []);
+
   const [comics, setComics] = useState<ComicMeta[]>([]);
   const [activeComic, setActiveComic] = useState<ComicMeta | null>(null);
   const [pages, setPages] = useState<ComicPage[]>([]);
@@ -104,10 +129,30 @@ export default function App() {
   const [extractionMessage, setExtractionMessage] = useState('');
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Tablet Reader Mode & Navigation states
-  const [readingMode, setReadingMode] = useState<ReadingMode>(
-    getDefaultTabletReadingMode
+  // Persisted Reader Mode, Transition Regime, Speed, and Full-Page Spread settings
+  const [readerRegime, setReaderRegime] = useState<ReaderRegimeSettings>(
+    loadSavedReaderRegime
   );
+  const readingMode = readerRegime.readingMode;
+
+  const updateReaderRegime = useCallback(
+    (patch: Partial<ReaderRegimeSettings>) => {
+      setReaderRegime((prev) => {
+        const next = {...prev, ...patch};
+        saveReaderRegime(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const setReadingMode = useCallback(
+    (mode: ReadingMode) => {
+      updateReaderRegime({readingMode: mode});
+    },
+    [updateReaderRegime]
+  );
+
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [activePanelIndex, setActivePanelIndex] = useState(0); // -1 = full page overview in Cinema Zoom
   const [gridAnchorPage, setGridAnchorPage] = useState(0);
@@ -122,18 +167,19 @@ export default function App() {
   const [showIosFullscreenToast, setShowIosFullscreenToast] = useState(false);
   const iosFullscreenToastShownRef = useRef(false);
   const iosToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fullscreenRemeasureTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const fullscreenRemeasureTimersRef = useRef<
+    Array<ReturnType<typeof setTimeout>>
+  >([]);
   const [showSettingsPopover, setShowSettingsPopover] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'size' | 'more'>('size');
+  const [settingsTab, setSettingsTab] = useState<'regime' | 'size' | 'more'>(
+    'regime'
+  );
   const [paddingMode, setPaddingMode] = useState<PaddingMode>('normal');
   const [showFullPageFirst, setShowFullPageFirst] = useState(false);
-  /** Live-Preview Panel Size & Zoom Settings (default: maxPanelFill=65%, maxZoomFactor=1.40x, loupe=1.45x, dim=78%) */
+  /** Live-Preview Panel Size & Zoom Settings */
   const [panelSizeSettings, setPanelSizeSettings] = useState<PanelSizeSettings>(
     loadSavedPanelSizeSettings
   );
-  /** Optional Beta Russian Translation — OFF by default so Geometry-Only AI runs 3x faster! */
-  const [betaTranslationEnabled, setBetaTranslationEnabled] = useState(false);
-  const [fontScaleMultiplier, setFontScaleMultiplier] = useState(1.0);
   /** Optional browser-side Gemini API key (for 100% free static hosting without Node.js backend) */
   const isStaticHost = useMemo(() => isStaticHostingEnvironment(), []);
   const [customGeminiKeyInput, setCustomGeminiKeyInput] = useState<string>(
@@ -177,8 +223,6 @@ export default function App() {
   pagesRef.current = pages;
   const currentPageIndexRef = useRef<number>(0);
   currentPageIndexRef.current = currentPageIndex;
-  const betaTranslationRef = useRef<boolean>(false);
-  betaTranslationRef.current = betaTranslationEnabled;
 
   const updatePanelSizeSettings = useCallback(
     (patch: Partial<PanelSizeSettings>) => {
@@ -198,19 +242,6 @@ export default function App() {
                   Math.max(1.3, Math.min(2.4, patch.maxZoomFactor)).toFixed(2)
                 )
               : prev.maxZoomFactor,
-          inPlaceBubblePopEnabled:
-            patch.inPlaceBubblePopEnabled !== undefined
-              ? patch.inPlaceBubblePopEnabled
-              : prev.inPlaceBubblePopEnabled,
-          inPlaceBubbleScale:
-            patch.inPlaceBubbleScale !== undefined
-              ? Number(
-                  Math.max(
-                    1.15,
-                    Math.min(1.65, patch.inPlaceBubbleScale)
-                  ).toFixed(2)
-                )
-              : prev.inPlaceBubbleScale,
           spotlightDimOpacity:
             patch.spotlightDimOpacity !== undefined
               ? Math.max(
@@ -281,33 +312,34 @@ export default function App() {
     setComics(list);
   }, []);
 
-  const openComicById = useCallback(async (comicId: string) => {
-    const meta = await getComicMeta(comicId);
-    const loadedPages = await getComicPages(comicId);
-    if (!meta || loadedPages.length === 0) {
-      setErrorBanner('Не удалось открыть комикс из локального хранилища.');
-      return;
-    }
+  const openComicById = useCallback(
+    async (comicId: string) => {
+      const meta = await getComicMeta(comicId);
+      const loadedPages = await getComicPages(comicId);
+      if (!meta || loadedPages.length === 0) {
+        setErrorBanner(getTranslations(loadSavedLanguage()).errOpenFromStorage);
+        return;
+      }
 
-    const startPage = Math.min(
-      Math.max(0, meta.lastPageIndex || 0),
-      loadedPages.length - 1
-    );
-    const preferredMode = getDefaultTabletReadingMode();
+      const startPage = Math.min(
+        Math.max(0, meta.lastPageIndex || 0),
+        loadedPages.length - 1
+      );
 
-    clearBackgroundTracking();
-    setActiveComic(meta);
-    setPages(loadedPages);
-    setReadingMode(preferredMode);
-    setCurrentPageIndex(startPage);
-    setGridAnchorPage(startPage);
-    setGridJumpNonce((n) => n + 1);
-    setActivePanelIndex(Math.max(0, meta.lastBubbleIndex || 0));
-    setHudVisible(true);
-    setShowSettingsPopover(false);
-    setIsQueuePaused(false);
-    setQueueTick((t) => t + 1);
-  }, [clearBackgroundTracking]);
+      clearBackgroundTracking();
+      setActiveComic(meta);
+      setPages(loadedPages);
+      setCurrentPageIndex(startPage);
+      setGridAnchorPage(startPage);
+      setGridJumpNonce((n) => n + 1);
+      setActivePanelIndex(Math.max(0, meta.lastBubbleIndex || 0));
+      setHudVisible(true);
+      setShowSettingsPopover(false);
+      setIsQueuePaused(false);
+      setQueueTick((t) => t + 1);
+    },
+    [clearBackgroundTracking]
+  );
 
   const handleUploadFiles = useCallback(
     async (fileList: File[]) => {
@@ -413,7 +445,6 @@ export default function App() {
       targetPageIndex: number,
       options?: {
         forceReanalyze?: boolean;
-        overrideTranslation?: boolean;
         forceSlice?: boolean;
       }
     ) => {
@@ -426,23 +457,13 @@ export default function App() {
       const targetPage = currentPages[targetPageIndex];
       if (!targetPage) return;
 
-      const wantTranslation =
-        options?.overrideTranslation !== undefined
-          ? options.overrideTranslation
-          : betaTranslationRef.current;
-
       const needsAutoHeal1of1 = isUnverifiedSinglePanelPage(
         targetPageIndex,
         targetPage.analysis
       );
       const effectiveForceSlice = forceSlice || needsAutoHeal1of1;
 
-      if (
-        targetPage.analysis &&
-        !forceReanalyze &&
-        !effectiveForceSlice &&
-        (!wantTranslation || targetPage.analysis.has_translation)
-      ) {
+      if (targetPage.analysis && !forceReanalyze && !effectiveForceSlice) {
         return;
       }
 
@@ -484,7 +505,6 @@ export default function App() {
           mimeType: targetPage.mimeType,
           pageIndex: targetPageIndex,
           readingDirection: currentMeta.readingDirection,
-          includeTranslation: wantTranslation,
           forceSlice: effectiveForceSlice,
           rollingContext: currentMeta.rollingContext,
         });
@@ -495,7 +515,7 @@ export default function App() {
           !Array.isArray(analysis.panels) ||
           analysis.panels.length === 0
         ) {
-          throw new Error('Не удалось распознать кадры на странице.');
+          throw new Error(getTranslations(loadSavedLanguage()).errAiNoPanels);
         }
 
         await savePageAnalysis(
@@ -614,7 +634,6 @@ export default function App() {
       if (p.status === 'analyzing' || p.status === 'error') return false;
       if (!p.analysis) return true;
       if (isUnverifiedSinglePanelPage(idx, p.analysis)) return true;
-      if (betaTranslationEnabled && !p.analysis.has_translation) return true;
       return false;
     };
 
@@ -671,7 +690,6 @@ export default function App() {
     activeComic,
     currentPageIndex,
     isQueuePaused,
-    betaTranslationEnabled,
     queueTick,
     runPageAnalysis,
   ]);
@@ -765,14 +783,22 @@ export default function App() {
   // STRICT 1-Click = 1-Whole-Panel Next Navigation (auto-hides HUD for 100% screen height)
   const handleNextPanelOrPage = useCallback(() => {
     markUserNavigated();
-    if (readingMode === 'smart_grid') {
+    if (readingMode === 'smart_grid' || readingMode === 'full_page') {
+      const isSpreadStep =
+        readingMode === 'full_page' &&
+        readerRegime.fullPageSpread &&
+        typeof window !== 'undefined' &&
+        window.innerWidth >= 900 &&
+        window.innerWidth > window.innerHeight * 1.1 &&
+        currentPageIndex > 0;
+      const step = isSpreadStep ? 2 : 1;
       if (currentPageIndex < pages.length - 1) {
-        jumpToPage(currentPageIndex + 1, false);
+        jumpToPage(Math.min(pages.length - 1, currentPageIndex + step), false);
       }
       return;
     }
 
-    // Smoothly auto-hide HUD when stepping through panels in Кино-зум / Планшет PRO
+    // Smoothly auto-hide HUD when stepping through panels
     setHudVisible(false);
     setShowSettingsPopover(false);
 
@@ -787,7 +813,9 @@ export default function App() {
       jumpToPage(currentPageIndex + 1, false);
     }
   }, [
+    markUserNavigated,
     readingMode,
+    readerRegime.fullPageSpread,
     currentPage?.analysis,
     totalPanelsOnPage,
     activePanelIndex,
@@ -799,9 +827,17 @@ export default function App() {
   // STRICT 1-Click = 1-Whole-Panel Previous Navigation (auto-hides HUD for 100% screen height)
   const handlePrevPanelOrPage = useCallback(() => {
     markUserNavigated();
-    if (readingMode === 'smart_grid') {
+    if (readingMode === 'smart_grid' || readingMode === 'full_page') {
+      const isSpreadStep =
+        readingMode === 'full_page' &&
+        readerRegime.fullPageSpread &&
+        typeof window !== 'undefined' &&
+        window.innerWidth >= 900 &&
+        window.innerWidth > window.innerHeight * 1.1 &&
+        currentPageIndex > 1;
+      const step = isSpreadStep ? 2 : 1;
       if (currentPageIndex > 0) {
-        jumpToPage(currentPageIndex - 1, false);
+        jumpToPage(Math.max(0, currentPageIndex - step), false);
       }
       return;
     }
@@ -1033,6 +1069,8 @@ export default function App() {
     return (
       <>
         <LibraryScreen
+          lang={lang}
+          onChangeLanguage={handleChangeLanguage}
           comics={comics}
           isExtracting={isExtracting}
           extractionMessage={extractionMessage}
@@ -1049,6 +1087,7 @@ export default function App() {
         />
         {showApiKeyModal && (
           <ApiKeyModal
+            lang={lang}
             initialValue={customGeminiKeyInput}
             onSave={handleSaveApiKeyFromModal}
             onDismiss={() => setShowApiKeyModal(false)}
@@ -1075,40 +1114,142 @@ export default function App() {
   const currentPageError =
     currentPage?.status === 'error' ? currentPage.errorMessage : undefined;
   const showForceSliceButton =
+    readingMode !== 'full_page' &&
     currentPageIndex > 0 &&
     Boolean(currentPage?.analysis) &&
     totalPanelsOnPage === 1 &&
     !isCurrentPageAnalyzing;
 
+  const isPageOnlyMode =
+    readingMode === 'smart_grid' || readingMode === 'full_page';
+
   const panelProgressLabel = (() => {
-    if (readingMode === 'smart_grid' || !currentPage?.analysis) {
-      return `Стр. ${currentPageIndex + 1}/${pages.length}`;
+    if (isPageOnlyMode || !currentPage?.analysis) {
+      return tr.pageOnlyBadge(currentPageIndex + 1, pages.length);
     }
     if (activePanelIndex < 0) {
-      return `Стр. ${currentPageIndex + 1}/${pages.length} • Вся стр.`;
+      return tr.pageFullBadge(currentPageIndex + 1, pages.length);
     }
     const clampedNum = Math.min(activePanelIndex + 1, totalPanelsOnPage);
-    return `Стр. ${currentPageIndex + 1}/${pages.length} • Кадр ${clampedNum}/${totalPanelsOnPage}`;
+    return tr.pagePanelBadge(
+      currentPageIndex + 1,
+      pages.length,
+      clampedNum,
+      totalPanelsOnPage
+    );
   })();
 
   const compactCornerLabel = (() => {
-    if (
-      readingMode !== 'smart_grid' &&
-      currentPage?.analysis &&
-      activePanelIndex >= 0
-    ) {
+    if (!isPageOnlyMode && currentPage?.analysis && activePanelIndex >= 0) {
       const clampedNum = Math.min(activePanelIndex + 1, totalPanelsOnPage);
-      return `Стр. ${currentPageIndex + 1} • Кадр ${clampedNum}/${totalPanelsOnPage}`;
+      return tr.compactPagePanelBadge(
+        currentPageIndex + 1,
+        clampedNum,
+        totalPanelsOnPage
+      );
     }
-    return `Стр. ${currentPageIndex + 1}/${pages.length}`;
+    return tr.pageOnlyBadge(currentPageIndex + 1, pages.length);
   })();
 
   const activePresetId = getActivePresetId(panelSizeSettings);
   const isFullscreenActive = isNativeFullscreen || isImmersive;
 
+  const modeOptions: Array<{
+    id: ReadingMode;
+    label: string;
+    shortLabel: string;
+  }> = [
+    {
+      id: 'cinema_zoom',
+      label: tr.modeCinemaZoom,
+      shortLabel: tr.modeCinemaZoomShort,
+    },
+    {
+      id: 'soft_stage',
+      label: tr.modeSoftStage,
+      shortLabel: tr.modeSoftStageShort,
+    },
+    {
+      id: 'tablet_pro',
+      label: tr.modeTabletPro,
+      shortLabel: tr.modeTabletProShort,
+    },
+    {
+      id: 'smart_grid',
+      label: tr.modeSmartGrid,
+      shortLabel: tr.modeSmartGridShort,
+    },
+    {
+      id: 'full_page',
+      label: tr.modeFullPage,
+      shortLabel: tr.modeFullPageShort,
+    },
+  ];
+
+  const handleSwitchMode = (mode: ReadingMode) => {
+    setReadingMode(mode);
+    if (mode === 'smart_grid') {
+      setGridAnchorPage(currentPageIndex);
+      setGridJumpNonce((n) => n + 1);
+    } else if (mode === 'cinema_zoom') {
+      setActivePanelIndex(showFullPageFirst ? -1 : Math.max(0, activePanelIndex));
+    } else if (mode === 'tablet_pro' || mode === 'soft_stage') {
+      setActivePanelIndex((p) => Math.max(0, p));
+    }
+  };
+
+  const transitionOptions: Array<{id: CinemaTransitionStyle; label: string}> = [
+    {id: 'cinema_glide', label: tr.transitionCinemaGlide},
+    {id: 'page_context', label: tr.transitionPageContext},
+    {id: 'soft_dissolve', label: tr.transitionSoftDissolve},
+    {id: 'fast_snap', label: tr.transitionFastSnap},
+  ];
+
+  const speedOptions: Array<{id: TransitionSpeed; label: string; ms: string}> = [
+    {id: 'calm', label: tr.speedCalm, ms: '640ms'},
+    {id: 'smooth', label: tr.speedSmooth, ms: '460ms'},
+    {id: 'fast', label: tr.speedFast, ms: '240ms'},
+  ];
+
+  const presetLabels: Record<PanelSizePresetId, string> = {
+    book: tr.presetBook,
+    comfort: tr.presetComfort,
+    large: tr.presetLarge,
+  };
+
   return (
     <div className="fixed inset-0 w-full h-[100dvh] bg-[#09090D] text-[#F4F4F6] overflow-hidden select-none">
-      {/* 1. FULL-VIEWPORT READING STAGE (100% of screen behind floating HUD) */}
+      {/* 1. FULL-VIEWPORT READING STAGE (5 Reading Modes) */}
+      {readingMode === 'cinema_zoom' && currentPage && (
+        <CinemaZoomView
+          page={currentPage}
+          activePanelIndex={activePanelIndex}
+          panelSizeSettings={panelSizeSettings}
+          paddingMode={paddingMode}
+          readingDirection={currentReadingDir}
+          transitionStyle={readerRegime.transitionStyle}
+          transitionSpeed={readerRegime.transitionSpeed}
+          resetZoomLabel={tr.resetZoom1x}
+          onNextPanel={handleNextPanelOrPage}
+          onPrevPanel={handlePrevPanelOrPage}
+          onToggleHud={toggleFullScreenHud}
+        />
+      )}
+
+      {readingMode === 'soft_stage' && currentPage && (
+        <SoftStageView
+          page={currentPage}
+          activePanelIndex={Math.max(0, activePanelIndex)}
+          panelSizeSettings={panelSizeSettings}
+          paddingMode={paddingMode}
+          readingDirection={currentReadingDir}
+          resetZoomLabel={tr.resetZoom1x}
+          onNextPanel={handleNextPanelOrPage}
+          onPrevPanel={handlePrevPanelOrPage}
+          onToggleHud={toggleFullScreenHud}
+        />
+      )}
+
       {readingMode === 'tablet_pro' && currentPage && (
         <TabletProView
           page={currentPage}
@@ -1116,8 +1257,7 @@ export default function App() {
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
-          betaTranslationEnabled={betaTranslationEnabled}
-          fontScaleMultiplier={fontScaleMultiplier}
+          lang={lang}
           onSelectPanelIndex={(idx) => {
             markUserNavigated();
             setActivePanelIndex(idx);
@@ -1138,8 +1278,7 @@ export default function App() {
           maxPanelFill={panelSizeSettings.maxPanelHeight}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
-          betaTranslationEnabled={betaTranslationEnabled}
-          fontScaleMultiplier={fontScaleMultiplier}
+          lang={lang}
           onVisiblePageChange={(idx) => {
             setCurrentPageIndex((prev) => (prev === idx ? prev : idx));
           }}
@@ -1147,24 +1286,25 @@ export default function App() {
         />
       )}
 
-      {readingMode === 'cinema_zoom' && currentPage && (
-        <CinemaZoomView
-          page={currentPage}
-          activePanelIndex={activePanelIndex}
-          panelSizeSettings={panelSizeSettings}
-          paddingMode={paddingMode}
+      {readingMode === 'full_page' && (
+        <FullPageView
+          pages={pages}
+          currentPageIndex={currentPageIndex}
+          spreadEnabled={readerRegime.fullPageSpread}
           readingDirection={currentReadingDir}
-          betaTranslationEnabled={betaTranslationEnabled}
-          fontScaleMultiplier={fontScaleMultiplier}
-          onNextPanel={handleNextPanelOrPage}
-          onPrevPanel={handlePrevPanelOrPage}
+          resetZoomLabel={tr.resetZoom1x}
+          onNextPage={handleNextPanelOrPage}
+          onPrevPage={handlePrevPanelOrPage}
           onToggleHud={toggleFullScreenHud}
         />
       )}
 
-      {/* 2. NON-OVERLAPPING AI GEOMETRY STATUS / ERROR PILL (Only when current page is analyzing or errored) */}
-      {(isCurrentPageUnanalyzed || isCurrentPageAnalyzing || Boolean(currentPageError)) &&
-        readingMode !== 'smart_grid' && (
+      {/* 2. NON-OVERLAPPING AI GEOMETRY STATUS / ERROR PILL */}
+      {(isCurrentPageUnanalyzed ||
+        isCurrentPageAnalyzing ||
+        Boolean(currentPageError)) &&
+        readingMode !== 'smart_grid' &&
+        readingMode !== 'full_page' && (
           <div
             className={`fixed left-1/2 -translate-x-1/2 z-30 transition-all duration-200 max-w-[92vw] ${
               hudVisible ? 'top-12 mt-safe' : 'top-2.5 mt-safe'
@@ -1184,17 +1324,13 @@ export default function App() {
                   }}
                   className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#09090D] font-bold text-xs shrink-0 cursor-pointer"
                 >
-                  Повторить
+                  {tr.retry}
                 </button>
               </div>
             ) : (
               <div className="px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl whitespace-nowrap">
                 <RefreshCw className="w-3 h-3 animate-spin text-amber-400" />
-                <span>
-                  {betaTranslationEnabled
-                    ? `ИИ разбирает и переводит стр. ${currentPageIndex + 1}...`
-                    : `ИИ нарезает кадры стр. ${currentPageIndex + 1}...`}
-                </span>
+                <span>{tr.aiSlicingPage(currentPageIndex + 1)}</span>
               </div>
             )}
           </div>
@@ -1214,10 +1350,10 @@ export default function App() {
           className={`fixed left-3 z-30 mb-safe px-2.5 py-1.5 rounded-lg bg-[#14141F]/92 hover:bg-[#1E1E2E] border border-amber-400/35 hover:border-amber-400/70 text-[11px] font-semibold text-amber-300 flex items-center gap-1.5 shadow-xl transition-opacity duration-200 cursor-pointer ${
             hudVisible ? 'bottom-12' : 'bottom-3'
           }`}
-          title="Принудительно разбить страницу на отдельные кадры"
+          title={tr.forceSliceTooltip}
         >
           <Scissors className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span>Нарезать принудительно</span>
+          <span>{tr.forceSliceButton}</span>
         </button>
       )}
 
@@ -1228,12 +1364,14 @@ export default function App() {
           className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 mb-safe max-w-[92vw] sm:max-w-md px-3.5 py-2.5 rounded-2xl bg-[#14141F]/96 border border-amber-400/35 text-xs text-slate-100 shadow-2xl flex items-center gap-2.5"
         >
           <span className="leading-snug">
-            На iPhone для полного экрана без панели Safari:{' '}
-            <strong className="text-amber-300">Поделиться → На экран «Домой»</strong>
+            {tr.iosFullscreenToastPrefix}{' '}
+            <strong className="text-amber-300">
+              {tr.iosFullscreenToastAction}
+            </strong>
           </span>
           <button
             onClick={() => setShowIosFullscreenToast(false)}
-            aria-label="Закрыть подсказку"
+            aria-label={tr.dismissToast}
             className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -1241,7 +1379,7 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. TINY TRANSLUCENT CORNER PILL WHEN HUD IS HIDDEN (Hidden in Pure Immersion Mode) */}
+      {/* 3. TINY CORNER PILLS WHEN HUD IS HIDDEN (Hidden in Pure Immersion Mode) */}
       {!hudVisible && !isImmersive && (
         <div
           style={{
@@ -1255,7 +1393,7 @@ export default function App() {
               setHudVisible(true);
             }}
             className="px-2.5 py-1 rounded-full bg-[#0B0B10]/90 hover:bg-[#14141F] border border-white/15 text-[11px] font-mono-num font-semibold text-amber-300 shadow-lg cursor-pointer"
-            title="Показать панель управления (H)"
+            title={tr.showHudTooltip}
           >
             {compactCornerLabel}
           </button>
@@ -1263,14 +1401,14 @@ export default function App() {
             onClick={(e) => {
               e.stopPropagation();
               setHudVisible(true);
-              setSettingsTab('size');
+              setSettingsTab('regime');
               setShowSettingsPopover(true);
             }}
             className="px-2.5 py-1 rounded-full bg-[#0B0B10]/92 hover:bg-[#14141F] border border-amber-400/40 text-[11px] font-bold text-amber-300 flex items-center gap-1 shadow-lg cursor-pointer"
-            title="Открыть настройки размера кадра"
+            title={tr.settingsSizeTooltip}
           >
             <Settings className="w-3 h-3 text-amber-400" />
-            <span>Размер</span>
+            <span>{tr.settingsSizePill}</span>
           </button>
           <button
             onClick={(e) => {
@@ -1284,11 +1422,13 @@ export default function App() {
             }`}
             title={
               isFullscreenActive
-                ? 'Выйти из полного экрана (F)'
-                : 'На весь экран (F)'
+                ? tr.fullscreenExitTooltip
+                : tr.fullscreenEnterTooltip
             }
             aria-label={
-              isFullscreenActive ? 'Выйти из полного экрана' : 'На весь экран'
+              isFullscreenActive
+                ? tr.fullscreenExitAria
+                : tr.fullscreenEnterAria
             }
           >
             {isFullscreenActive ? (
@@ -1308,79 +1448,50 @@ export default function App() {
             : '-translate-y-full opacity-0 pointer-events-none'
         }`}
       >
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-1.5 h-9">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-1.5 h-9">
           {/* Left: Back to Library */}
           <button
             onClick={handleCloseToLibrary}
             className="h-8 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center gap-1.5 text-xs font-semibold text-slate-200 transition-colors cursor-pointer shrink-0"
-            title="Назад в библиотеку"
+            title={tr.backToLibrary}
           >
             <ArrowLeft className="w-4 h-4 text-amber-400" />
-            <span className="hidden md:inline">Библиотека</span>
+            <span className="hidden lg:inline">{tr.library}</span>
           </button>
 
-          {/* Center: 3 Tablet-Optimized Reading Modes */}
-          <div className="flex items-center bg-[#14141F] p-0.5 rounded-lg border border-white/10 shrink-0">
-            <button
-              onClick={() => {
-                setReadingMode('tablet_pro');
-                setActivePanelIndex((p) => Math.max(0, p));
-              }}
-              className={`h-7 px-2 sm:px-3 text-[11px] sm:text-xs font-bold rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                readingMode === 'tablet_pro'
-                  ? 'bg-amber-400 text-[#09090D]'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <span className="sm:hidden">PRO</span>
-              <span className="hidden sm:inline">Планшет PRO</span>
-            </button>
-            <button
-              onClick={() => {
-                setReadingMode('smart_grid');
-                setGridAnchorPage(currentPageIndex);
-                setGridJumpNonce((n) => n + 1);
-              }}
-              className={`h-7 px-2 sm:px-3 text-[11px] sm:text-xs font-bold rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                readingMode === 'smart_grid'
-                  ? 'bg-amber-400 text-[#09090D]'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <span className="sm:hidden">Сетка</span>
-              <span className="hidden sm:inline">Умная сетка</span>
-            </button>
-            <button
-              onClick={() => {
-                setReadingMode('cinema_zoom');
-                setActivePanelIndex(showFullPageFirst ? -1 : Math.max(0, activePanelIndex));
-              }}
-              className={`h-7 px-2 sm:px-3 text-[11px] sm:text-xs font-bold rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                readingMode === 'cinema_zoom'
-                  ? 'bg-amber-400 text-[#09090D]'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <span className="sm:hidden">Кино</span>
-              <span className="hidden sm:inline">Кино-зум</span>
-            </button>
+          {/* Center: Quick 5-Mode Switcher */}
+          <div className="flex items-center bg-[#14141F] p-0.5 rounded-lg border border-white/10 overflow-x-auto max-w-[58vw] sm:max-w-none">
+            {modeOptions.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => handleSwitchMode(m.id)}
+                className={`h-7 px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  readingMode === m.id
+                    ? 'bg-amber-400 text-[#09090D]'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <span className="md:hidden">{m.shortLabel}</span>
+                <span className="hidden md:inline">{m.label}</span>
+              </button>
+            ))}
           </div>
 
-          {/* Right: [ИИ: X/N] Progress Badge + [⛶] Fullscreen + [Размер / ⚙️] Settings */}
+          {/* Right: [AI: X/N] + [Fullscreen] + [Settings] */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => {
                 setSettingsTab('more');
                 setShowSettingsPopover((v) => !v);
               }}
-              className={`hidden md:flex h-7 px-2 rounded-lg border text-[11px] font-mono-num font-semibold items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+              className={`hidden xl:flex h-7 px-2 rounded-lg border text-[11px] font-mono-num font-semibold items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                 failedCount > 0 && !isAnyAnalyzing
                   ? 'bg-rose-500/15 border-rose-400/40 text-rose-200 hover:bg-rose-500/25'
                   : isAllAnalyzed
                     ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/20'
                     : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
               }`}
-              title="Статус фонового анализа всего выпуска"
+              title={tr.aiStatusTooltip}
             >
               {isAnyAnalyzing ? (
                 <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
@@ -1390,7 +1501,7 @@ export default function App() {
                 <AlertCircle className="w-3 h-3 text-rose-400 shrink-0" />
               ) : null}
               <span>
-                ИИ:{' '}
+                {lang === 'ru' ? 'ИИ:' : 'AI:'}{' '}
                 <strong
                   className={
                     isAllAnalyzed ? 'text-emerald-300' : 'text-amber-400'
@@ -1413,11 +1524,13 @@ export default function App() {
               }`}
               title={
                 isFullscreenActive
-                  ? 'Выйти из полного экрана (F)'
-                  : 'На весь экран (F)'
+                  ? tr.fullscreenExitTooltip
+                  : tr.fullscreenEnterTooltip
               }
               aria-label={
-                isFullscreenActive ? 'Выйти из полного экрана' : 'На весь экран'
+                isFullscreenActive
+                  ? tr.fullscreenExitAria
+                  : tr.fullscreenEnterAria
               }
             >
               {isFullscreenActive ? (
@@ -1429,7 +1542,6 @@ export default function App() {
 
             <button
               onClick={() => {
-                setSettingsTab('size');
                 setShowSettingsPopover((v) => !v);
               }}
               className={`h-8 px-2.5 flex items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 ${
@@ -1437,32 +1549,42 @@ export default function App() {
                   ? 'bg-amber-400 text-[#09090D] border-amber-300'
                   : 'bg-white/10 hover:bg-white/15 text-amber-300 border-amber-400/35'
               }`}
-              title="Настройки размера кадра и чтения"
-              aria-label="Размер и настройки"
+              title={tr.settingsSizeTooltip}
+              aria-label={tr.settingsTitle}
             >
               <Settings className="w-3.5 h-3.5 shrink-0" />
-              <span>Размер</span>
+              <span className="hidden sm:inline">{tr.settingsSizePill}</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* 5. TRANSLUCENT BOTTOM LIVE-PREVIEW SETTINGS SHEET («Настройки размера» — NO full-screen backdrop!) */}
+      {/* 5. BOTTOM LIVE-PREVIEW SETTINGS SHEET (Mode / Size / More) */}
       {hudVisible && showSettingsPopover && (
         <div
           onClick={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
           onTouchEnd={(e) => e.stopPropagation()}
-          className="fixed bottom-11 left-1/2 -translate-x-1/2 z-50 mb-safe w-[96vw] max-w-2xl max-h-[34dvh] overflow-y-auto rounded-2xl bg-[#121218]/96 border border-white/15 px-3.5 py-2.5 shadow-[0_-10px_40px_rgba(0,0,0,0.85)] space-y-2.5 text-xs"
+          className="fixed bottom-11 left-1/2 -translate-x-1/2 z-50 mb-safe w-[96vw] max-w-2xl max-h-[42dvh] overflow-y-auto rounded-2xl bg-[#121218]/96 border border-white/15 px-3.5 py-2.5 shadow-[0_-10px_40px_rgba(0,0,0,0.85)] space-y-2.5 text-xs"
         >
-          {/* Compact Header Row: Title + [Размер | Ещё] Tabs + Close */}
+          {/* Compact Header Row: Title + [Mode | Size | More] Tabs + Close */}
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold text-white text-xs sm:text-sm whitespace-nowrap">
-                Настройки размера
+                {tr.settingsTitle}
               </span>
               <div className="flex items-center bg-[#09090D]/90 p-0.5 rounded-lg border border-white/10">
+                <button
+                  onClick={() => setSettingsTab('regime')}
+                  className={`px-2.5 py-1 rounded-md font-bold text-[11px] transition-colors cursor-pointer ${
+                    settingsTab === 'regime'
+                      ? 'bg-amber-400 text-[#09090D]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {tr.tabRegime}
+                </button>
                 <button
                   onClick={() => setSettingsTab('size')}
                   className={`px-2.5 py-1 rounded-md font-bold text-[11px] transition-colors cursor-pointer ${
@@ -1471,7 +1593,7 @@ export default function App() {
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  Размер
+                  {tr.tabSize}
                 </button>
                 <button
                   onClick={() => setSettingsTab('more')}
@@ -1481,7 +1603,7 @@ export default function App() {
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <span>Ещё</span>
+                  <span>{tr.tabMore}</span>
                   <span className="font-mono-num opacity-80">
                     ({analyzedCount}/{pages.length})
                   </span>
@@ -1492,15 +1614,116 @@ export default function App() {
             <button
               onClick={() => setShowSettingsPopover(false)}
               className="w-6 h-6 rounded-md bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
-              title="Закрыть настройки"
+              title={tr.closeSettings}
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {settingsTab === 'size' ? (
+          {settingsTab === 'regime' ? (
             <div className="space-y-2.5">
-              {/* 1. 3 Quick Presets row: Книжный (50%/1.60x) | Комфорт (58%/1.85x) | Крупно (74%/2.15x) */}
+              {/* 5 Reading Modes */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 bg-[#09090D]/80 p-1 rounded-xl border border-white/10">
+                {modeOptions.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => handleSwitchMode(m.id)}
+                    className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-all cursor-pointer whitespace-nowrap ${
+                      readingMode === m.id
+                        ? 'bg-amber-400 text-[#09090D] shadow-md'
+                        : 'text-slate-300 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Cinema Zoom Transition Regimes + Speed */}
+              {readingMode === 'cinema_zoom' && (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <div className="sm:col-span-7 bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-300">
+                      {tr.transitionSectionTitle}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {transitionOptions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() =>
+                            updateReaderRegime({transitionStyle: opt.id})
+                          }
+                          className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                            readerRegime.transitionStyle === opt.id
+                              ? 'bg-amber-400 text-[#09090D]'
+                              : 'bg-white/5 hover:bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-5 bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-300">
+                      {tr.speedSectionTitle}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {speedOptions.map((sp) => (
+                        <button
+                          key={sp.id}
+                          onClick={() =>
+                            updateReaderRegime({transitionSpeed: sp.id})
+                          }
+                          className={`py-1.5 px-1.5 rounded-lg font-bold text-[11px] transition-colors cursor-pointer flex flex-col items-center leading-tight ${
+                            readerRegime.transitionSpeed === sp.id
+                              ? 'bg-amber-400 text-[#09090D]'
+                              : 'bg-white/5 hover:bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          <span>{sp.label}</span>
+                          <span className="text-[9px] font-mono-num opacity-75">
+                            {sp.ms}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Full Page 2-Page Spread option */}
+              {readingMode === 'full_page' && (
+                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-slate-200 font-semibold text-xs">
+                      {tr.twoPageSpread}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {tr.twoPageSpreadHint}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      updateReaderRegime({
+                        fullPageSpread: !readerRegime.fullPageSpread,
+                      })
+                    }
+                    className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                      readerRegime.fullPageSpread
+                        ? 'bg-amber-400 text-[#09090D]'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {readerRegime.fullPageSpread ? tr.on : tr.off}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : settingsTab === 'size' ? (
+            <div className="space-y-2.5">
+              {/* 3 Quick Presets */}
               <div className="grid grid-cols-3 gap-1.5 bg-[#09090D]/80 p-1 rounded-xl border border-white/10">
                 {(['book', 'comfort', 'large'] as const).map((presetId) => {
                   const preset = PANEL_SIZE_PRESETS[presetId];
@@ -1515,7 +1738,7 @@ export default function App() {
                           : 'text-slate-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
-                      <span>{preset.label}</span>
+                      <span>{presetLabels[presetId]}</span>
                       <span
                         className={`text-[10px] font-mono-num ${
                           isActive ? 'text-[#09090D]/80' : 'text-slate-400'
@@ -1528,13 +1751,12 @@ export default function App() {
                 })}
               </div>
 
-              {/* 2 & 3. Two-column responsive sliders for Макс. высота кадра (40%..88%) & Макс. зум мелких кадров (1.30x..2.40x) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* Slider 1: Макс. высота кадра */}
+              {/* 3 Live Sliders: Max Panel Height, Max Small-Panel Zoom, Background Dim */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-200 font-semibold text-[11px]">
-                      Макс. высота кадра
+                      {tr.sliderMaxHeight}
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/35 text-amber-300 font-mono-num font-bold text-[11px]">
                       {panelSizeSettings.maxPanelHeight}%
@@ -1555,11 +1777,10 @@ export default function App() {
                   />
                 </div>
 
-                {/* Slider 2: Макс. зум мелких кадров */}
                 <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-200 font-semibold text-[11px]">
-                      Макс. зум мелких кадров
+                      {tr.sliderMaxZoom}
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/35 text-amber-300 font-mono-num font-bold text-[11px]">
                       {panelSizeSettings.maxZoomFactor.toFixed(2)}×
@@ -1579,68 +1800,11 @@ export default function App() {
                     className="w-full accent-amber-400 cursor-pointer h-1.5 bg-white/15 rounded-lg"
                   />
                 </div>
-              </div>
 
-              {/* 4 & 5. Two-column row: Увеличивать мелкие пузыри на месте (toggle + scale slider 1.15x..1.65x) & Затемнение фона (0%..95%) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* Toggle + Slider 3: Увеличивать мелкие пузыри на месте */}
-                <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] space-y-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-slate-200 font-semibold text-[11px] truncate">
-                      Увеличивать мелкие пузыри на месте
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {panelSizeSettings.inPlaceBubblePopEnabled && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/35 text-amber-300 font-mono-num font-bold text-[11px]">
-                          {panelSizeSettings.inPlaceBubbleScale.toFixed(2)}×
-                        </span>
-                      )}
-                      <button
-                        onClick={() =>
-                          updatePanelSizeSettings({
-                            inPlaceBubblePopEnabled:
-                              !panelSizeSettings.inPlaceBubblePopEnabled,
-                          })
-                        }
-                        className={`px-2 py-0.5 rounded-md font-bold text-[11px] cursor-pointer ${
-                          panelSizeSettings.inPlaceBubblePopEnabled
-                            ? 'bg-amber-400 text-[#09090D]'
-                            : 'bg-white/10 text-slate-300'
-                        }`}
-                      >
-                        {panelSizeSettings.inPlaceBubblePopEnabled
-                          ? 'Вкл'
-                          : 'Выкл'}
-                      </button>
-                    </div>
-                  </div>
-                  {panelSizeSettings.inPlaceBubblePopEnabled && (
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap">
-                        Масштаб пузырей (зажать — скрыть):
-                      </span>
-                      <input
-                        type="range"
-                        min={1.15}
-                        max={1.65}
-                        step={0.01}
-                        value={panelSizeSettings.inPlaceBubbleScale}
-                        onChange={(e) =>
-                          updatePanelSizeSettings({
-                            inPlaceBubbleScale: Number(e.target.value),
-                          })
-                        }
-                        className="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-white/15 rounded-lg"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Slider 4: Затемнение фона */}
                 <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-200 font-semibold text-[11px]">
-                      Затемнение фона
+                      {tr.sliderSpotlightDim}
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/35 text-amber-300 font-mono-num font-bold text-[11px]">
                       {panelSizeSettings.spotlightDimOpacity}%
@@ -1663,13 +1827,42 @@ export default function App() {
               </div>
             </div>
           ) : (
-            /* Second compact tab «Ещё»: existing utility controls */
+            /* Third tab: More (Language, Padding, Direction, Full Page First, AI Queue, API Key) */
             <div className="space-y-2.5 pt-0.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {/* Запас вокруг текста */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {/* Language Switcher EN | RU */}
                 <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex items-center justify-between gap-2">
                   <span className="text-slate-300 text-[11px] font-medium">
-                    Запас вокруг текста:
+                    {tr.languageLabel}
+                  </span>
+                  <div className="flex items-center bg-[#09090D] p-0.5 rounded-lg border border-white/10">
+                    <button
+                      onClick={() => handleChangeLanguage('en')}
+                      className={`px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer ${
+                        lang === 'en'
+                          ? 'bg-amber-400 text-[#09090D]'
+                          : 'text-slate-300'
+                      }`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      onClick={() => handleChangeLanguage('ru')}
+                      className={`px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer ${
+                        lang === 'ru'
+                          ? 'bg-amber-400 text-[#09090D]'
+                          : 'text-slate-300'
+                      }`}
+                    >
+                      RU
+                    </button>
+                  </div>
+                </div>
+
+                {/* Frame margin */}
+                <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex items-center justify-between gap-2">
+                  <span className="text-slate-300 text-[11px] font-medium">
+                    {tr.paddingLabel}
                   </span>
                   <div className="flex items-center bg-[#09090D] p-0.5 rounded-lg border border-white/10">
                     <button
@@ -1680,7 +1873,7 @@ export default function App() {
                           : 'text-slate-300'
                       }`}
                     >
-                      Обычный
+                      {tr.paddingNormal}
                     </button>
                     <button
                       onClick={() => setPaddingMode('extra')}
@@ -1690,30 +1883,30 @@ export default function App() {
                           : 'text-slate-300'
                       }`}
                     >
-                      +Запас
+                      {tr.paddingExtra}
                     </button>
                   </div>
                 </div>
 
-                {/* Направление чтения */}
+                {/* Reading direction */}
                 <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex items-center justify-between gap-2">
                   <span className="text-slate-300 text-[11px] font-medium">
-                    Направление чтения:
+                    {tr.directionLabel}
                   </span>
                   <button
                     onClick={handleToggleReadingDirection}
                     className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px] cursor-pointer whitespace-nowrap"
                   >
                     {currentReadingDir === 'rtl'
-                      ? 'Манга (←)'
-                      : 'Западный (→)'}
+                      ? tr.directionManga
+                      : tr.directionWestern}
                   </button>
                 </div>
 
-                {/* Показывать всю страницу сначала */}
+                {/* Full page first */}
                 <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex items-center justify-between gap-2">
                   <span className="text-slate-300 text-[11px] font-medium">
-                    Вся страница сначала:
+                    {tr.fullPageFirstLabel}
                   </span>
                   <button
                     onClick={() => setShowFullPageFirst((v) => !v)}
@@ -1723,135 +1916,87 @@ export default function App() {
                         : 'bg-white/10 text-slate-300'
                     }`}
                   >
-                    {showFullPageFirst ? 'Вкл' : 'Выкл'}
+                    {showFullPageFirst ? tr.on : tr.off}
                   </button>
                 </div>
               </div>
 
-              {/* ИИ прогресс / Доделать пропущенные / Пересканировать страницу / Перевод RU (бета) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 text-slate-300 font-mono-num text-[11px]">
-                    {isAnyAnalyzing && (
-                      <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
-                    )}
-                    <span>
-                      ИИ прогресс:{' '}
-                      <strong
-                        className={
-                          isAllAnalyzed ? 'text-emerald-400' : 'text-amber-400'
-                        }
-                      >
-                        {analyzedCount}
-                      </strong>
-                      /{pages.length}
-                    </span>
-                  </div>
+              {/* AI Queue Progress & Actions */}
+              <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 text-slate-300 font-mono-num text-[11px]">
+                  {isAnyAnalyzing && (
+                    <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
+                  )}
+                  <span>
+                    {tr.aiQueueProgress}{' '}
+                    <strong
+                      className={
+                        isAllAnalyzed ? 'text-emerald-400' : 'text-amber-400'
+                      }
+                    >
+                      {analyzedCount}
+                    </strong>
+                    /{pages.length}
+                  </span>
+                </div>
 
-                  <div className="flex items-center gap-1">
-                    {!isAllAnalyzed && (
-                      <button
-                        onClick={() => {
-                          setIsQueuePaused((p) => !p);
-                          setQueueTick((t) => t + 1);
-                        }}
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                      >
-                        {isQueuePaused ? (
-                          <>
-                            <Play className="w-3 h-3 text-amber-400" />
-                            <span>Продолжить</span>
-                          </>
-                        ) : (
-                          <>
-                            <Pause className="w-3 h-3 text-amber-400" />
-                            <span>Пауза</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-
-                    {(!isAllAnalyzed || failedCount > 0) && (
-                      <button
-                        onClick={handleFinishMissingPages}
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 font-semibold text-[11px] cursor-pointer"
-                      >
-                        Доделать пропущенные
-                      </button>
-                    )}
-
+                <div className="flex items-center gap-1 flex-wrap">
+                  {!isAllAnalyzed && (
                     <button
                       onClick={() => {
-                        setIsQueuePaused(false);
-                        runPageAnalysis(currentPageIndex, {
-                          forceReanalyze: true,
-                        });
+                        setIsQueuePaused((p) => !p);
+                        setQueueTick((t) => t + 1);
                       }}
-                      disabled={isCurrentPageAnalyzing}
-                      className="px-2 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 border border-amber-400/40 text-amber-300 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <RefreshCw
-                        className={`w-3 h-3 ${
-                          isCurrentPageAnalyzing ? 'animate-spin' : ''
-                        }`}
-                      />
-                      <span>Пересканировать стр. {currentPageIndex + 1}</span>
+                      {isQueuePaused ? (
+                        <>
+                          <Play className="w-3 h-3 text-amber-400" />
+                          <span>{tr.resume}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-3 h-3 text-amber-400" />
+                          <span>{tr.pause}</span>
+                        </>
+                      )}
                     </button>
-                  </div>
-                </div>
+                  )}
 
-                {/* Перевод RU (бета) */}
-                <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <span className="text-slate-200 font-semibold text-[11px] whitespace-nowrap">
-                      Перевод RU (бета):
-                    </span>
-                    {betaTranslationEnabled && (
-                      <input
-                        type="range"
-                        min={0.75}
-                        max={1.45}
-                        step={0.05}
-                        value={fontScaleMultiplier}
-                        onChange={(e) =>
-                          setFontScaleMultiplier(Number(e.target.value))
-                        }
-                        title="Размер шрифта перевода"
-                        className="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-white/15 rounded-lg"
-                      />
-                    )}
-                  </div>
+                  {(!isAllAnalyzed || failedCount > 0) && (
+                    <button
+                      onClick={handleFinishMissingPages}
+                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 font-semibold text-[11px] cursor-pointer"
+                    >
+                      {tr.finishMissing}
+                    </button>
+                  )}
+
                   <button
                     onClick={() => {
-                      const nextVal = !betaTranslationEnabled;
-                      setBetaTranslationEnabled(nextVal);
-                      if (
-                        nextVal &&
-                        currentPage &&
-                        !currentPage.analysis?.has_translation
-                      ) {
-                        runPageAnalysis(currentPageIndex, {
-                          forceReanalyze: true,
-                          overrideTranslation: true,
-                        });
-                      }
+                      setIsQueuePaused(false);
+                      runPageAnalysis(currentPageIndex, {
+                        forceReanalyze: true,
+                      });
                     }}
-                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] shrink-0 cursor-pointer ${
-                      betaTranslationEnabled
-                        ? 'bg-amber-400 text-[#09090D]'
-                        : 'bg-white/10 text-slate-300'
-                    }`}
+                    disabled={isCurrentPageAnalyzing}
+                    className="px-2 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 border border-amber-400/40 text-amber-300 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                   >
-                    {betaTranslationEnabled ? 'Вкл' : 'Выкл'}
+                    <RefreshCw
+                      className={`w-3 h-3 ${
+                        isCurrentPageAnalyzing ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>{tr.rescanPage(currentPageIndex + 1)}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Свой Gemini API Key (опционально — для бесплатного статического хостинга) */}
+              {/* Gemini API Key */}
               <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-slate-200 font-semibold text-[11px] whitespace-nowrap">
-                    Свой Gemini API Key (опционально):
+                    {tr.customApiKeyLabel}
                   </span>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${
@@ -1861,10 +2006,10 @@ export default function App() {
                     }`}
                   >
                     {hasSavedCustomKey
-                      ? 'Прямой режим (браузер)'
+                      ? tr.directModeBadge
                       : isStaticHost
-                        ? 'Нужен API ключ'
-                        : 'Сервер /api'}
+                        ? tr.needApiKeyBadge
+                        : tr.serverApiBadge}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
@@ -1873,7 +2018,7 @@ export default function App() {
                     value={customGeminiKeyInput}
                     onChange={(e) => setCustomGeminiKeyInput(e.target.value)}
                     onKeyDown={(e) => e.stopPropagation()}
-                    placeholder="AIza... (оставьте пустым для /api)"
+                    placeholder={tr.customApiKeyPlaceholder}
                     autoComplete="off"
                     className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#121218] border border-white/15 focus:border-amber-400/60 focus:outline-none text-[11px] text-slate-100 placeholder:text-slate-500"
                   />
@@ -1886,7 +2031,7 @@ export default function App() {
                     }}
                     className="h-7 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#09090D] font-bold text-[11px] shrink-0 cursor-pointer"
                   >
-                    Сохранить
+                    {tr.save}
                   </button>
                   {hasSavedCustomKey && (
                     <button
@@ -1897,9 +2042,9 @@ export default function App() {
                         setQueueTick((t) => t + 1);
                       }}
                       className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 font-semibold text-[11px] shrink-0 cursor-pointer"
-                      title="Сбросить ключ и вернуться на сервер /api"
+                      title={tr.resetKeyTooltip}
                     >
-                      Сброс
+                      {tr.reset}
                     </button>
                   )}
                 </div>
@@ -1922,12 +2067,12 @@ export default function App() {
             onClick={handlePrevPanelOrPage}
             disabled={
               currentPageIndex === 0 &&
-              (readingMode === 'smart_grid' ||
+              (isPageOnlyMode ||
                 activePanelIndex <=
                   (showFullPageFirst && readingMode === 'cinema_zoom' ? -1 : 0))
             }
             className="h-8 w-8 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-30 flex items-center justify-center text-slate-200 shrink-0 cursor-pointer"
-            aria-label="Назад"
+            aria-label={tr.prevAria}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -1944,7 +2089,7 @@ export default function App() {
             onChange={(e) => {
               jumpToPage(Number(e.target.value), false);
             }}
-            aria-label="Полоса прокрутки страниц"
+            aria-label={tr.pageScrubberAria}
             className="flex-1 min-w-[60px] accent-amber-400 cursor-pointer h-1.5 bg-white/15 rounded-lg"
           />
 
@@ -1952,11 +2097,11 @@ export default function App() {
             onClick={handleNextPanelOrPage}
             disabled={
               currentPageIndex >= pages.length - 1 &&
-              (readingMode === 'smart_grid' ||
+              (isPageOnlyMode ||
                 activePanelIndex >= Math.max(0, totalPanelsOnPage - 1))
             }
             className="h-8 w-8 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-30 text-[#09090D] flex items-center justify-center shrink-0 cursor-pointer"
-            aria-label="Вперёд"
+            aria-label={tr.nextAria}
           >
             <ChevronRight className="w-4 h-4" />
           </button>

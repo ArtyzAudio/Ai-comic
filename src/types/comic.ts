@@ -1,7 +1,18 @@
 export type BubbleType = 'speech' | 'thought' | 'narration' | 'sfx' | 'title';
 export type BubbleStyle = 'normal' | 'shout' | 'whisper' | 'caption';
 export type TextBoxKind = 'bubble' | 'caption' | 'title';
-export type ReadingMode = 'tablet_pro' | 'smart_grid' | 'cinema_zoom';
+export type ReadingMode =
+  | 'cinema_zoom'
+  | 'tablet_pro'
+  | 'smart_grid'
+  | 'soft_stage'
+  | 'full_page';
+export type CinemaTransitionStyle =
+  | 'cinema_glide'
+  | 'page_context'
+  | 'soft_dissolve'
+  | 'fast_snap';
+export type TransitionSpeed = 'calm' | 'smooth' | 'fast';
 export type ReadingDirection = 'ltr' | 'rtl';
 export type PaddingMode = 'normal' | 'extra';
 

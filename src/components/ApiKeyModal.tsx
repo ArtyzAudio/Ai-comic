@@ -1,7 +1,9 @@
 import React, {useState} from 'react';
 import {ExternalLink, Eye, EyeOff, KeyRound, ShieldCheck} from 'lucide-react';
+import {getTranslations, type AppLanguage} from '../i18n';
 
 interface ApiKeyModalProps {
+  lang: AppLanguage;
   initialValue?: string;
   canDismiss?: boolean;
   onSave: (apiKey: string) => void;
@@ -9,11 +11,13 @@ interface ApiKeyModalProps {
 }
 
 export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
+  lang,
   initialValue = '',
   canDismiss = true,
   onSave,
   onDismiss,
 }) => {
+  const tr = getTranslations(lang);
   const [value, setValue] = useState(initialValue);
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,11 +26,11 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
     e.preventDefault();
     const trimmed = value.trim();
     if (!trimmed) {
-      setError('Пожалуйста, вставьте ваш Gemini API ключ.');
+      setError(tr.apiModalErrorEmpty);
       return;
     }
     if (trimmed.length < 15) {
-      setError('Ключ выглядит слишком коротким. Проверьте, что скопировали его целиком.');
+      setError(tr.apiModalErrorShort);
       return;
     }
     setError(null);
@@ -34,7 +38,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090D]/85 backdrop-blur-md p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090D]/90 p-4">
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-md rounded-3xl bg-[#14141F] border border-white/15 p-6 sm:p-7 space-y-5 shadow-2xl"
@@ -45,10 +49,10 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           </div>
           <div className="space-y-1">
             <h2 className="text-lg sm:text-xl font-extrabold text-white leading-snug">
-              Введите ваш бесплатный Gemini API ключ (1 раз для этого устройства)
+              {tr.apiModalTitle}
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Нужен для умной ИИ-нарезки кадров и пузырей прямо в браузере без сервера.
+              {tr.apiModalSubtitle}
             </p>
           </div>
         </div>
@@ -58,7 +62,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
             htmlFor="gemini-api-key-onboarding"
             className="block text-xs font-semibold text-slate-300"
           >
-            Gemini API ключ
+            {tr.apiModalLabel}
           </label>
           <div className="relative">
             <input
@@ -69,7 +73,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 setValue(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="AIzaSy..."
+              placeholder={tr.apiModalPlaceholder}
               autoComplete="off"
               autoFocus
               className="w-full min-h-[48px] pl-3.5 pr-11 rounded-xl bg-[#09090D] border border-white/15 focus:border-amber-400/70 focus:outline-none text-sm text-white placeholder:text-slate-500 font-mono"
@@ -77,15 +81,17 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
             <button
               type="button"
               onClick={() => setShowKey((v) => !v)}
-              aria-label={showKey ? 'Скрыть ключ' : 'Показать ключ'}
+              aria-label={showKey ? tr.apiModalHideKey : tr.apiModalShowKey}
               className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer"
             >
-              {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {showKey ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
             </button>
           </div>
-          {error && (
-            <p className="text-xs text-rose-400 font-medium">{error}</p>
-          )}
+          {error && <p className="text-xs text-rose-400 font-medium">{error}</p>}
         </div>
 
         <a
@@ -94,15 +100,13 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           rel="noopener noreferrer"
           className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs sm:text-sm font-semibold text-amber-300 transition-colors"
         >
-          <span>Где взять бесплатный ключ? Google AI Studio</span>
+          <span>{tr.apiModalGetFreeKey}</span>
           <ExternalLink className="w-4 h-4 shrink-0" />
         </a>
 
         <div className="flex items-start gap-2 text-[11px] sm:text-xs text-slate-400 leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-          <span>
-            Ключ сохраняется только в <code className="text-slate-300">localStorage</code> этого устройства и отправляется напрямую в Google Gemini API. Поменять его можно в любой момент в Настройках.
-          </span>
+          <span>{tr.apiModalSecurityNote}</span>
         </div>
 
         <div className="space-y-2.5 pt-1">
@@ -110,7 +114,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
             type="submit"
             className="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-[#09090D] font-extrabold text-sm sm:text-base transition-all shadow-lg shadow-amber-500/15 cursor-pointer"
           >
-            Сохранить и начать
+            {tr.apiModalSaveAndStart}
           </button>
 
           {canDismiss && onDismiss && (
@@ -119,7 +123,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               onClick={onDismiss}
               className="w-full py-2 text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
             >
-              Ввести позже (продолжить в библиотеку)
+              {tr.apiModalSkipForNow}
             </button>
           )}
         </div>

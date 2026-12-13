@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {
-  ComicBubble,
   ComicPage,
   PaddingMode,
   ReadingDirection,
@@ -12,7 +11,7 @@ import {
   getPageNaturalDimensions,
   type CroppedPanelResult,
 } from '../services/panelCropper';
-import {BubbleOverlay} from './BubbleOverlay';
+import {getTranslations, type AppLanguage} from '../i18n';
 import {RefreshCw} from 'lucide-react';
 
 interface SmartGridViewProps {
@@ -23,8 +22,7 @@ interface SmartGridViewProps {
   maxPanelFill: number;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
-  betaTranslationEnabled: boolean;
-  fontScaleMultiplier: number;
+  lang: AppLanguage;
   onVisiblePageChange: (pageIndex: number) => void;
   onToggleHud: () => void;
 }
@@ -35,8 +33,6 @@ interface GridPanelItemProps {
   isNarrowSingle?: boolean;
   isSingleRow?: boolean;
   maxPanelFill: number;
-  betaTranslationEnabled: boolean;
-  fontScaleMultiplier: number;
 }
 
 const GridPanelCard: React.FC<GridPanelItemProps> = ({
@@ -45,8 +41,6 @@ const GridPanelCard: React.FC<GridPanelItemProps> = ({
   isNarrowSingle = false,
   isSingleRow = false,
   maxPanelFill,
-  betaTranslationEnabled,
-  fontScaleMultiplier,
 }) => {
   const [cropped, setCropped] = useState<CroppedPanelResult | null>(null);
 
@@ -70,32 +64,6 @@ const GridPanelCard: React.FC<GridPanelItemProps> = ({
       cancelled = true;
     };
   }, [page.dataUrl, panel.safe_box]);
-
-  const [pYmin, pXmin, pYmax, pXmax] = panel.safe_box;
-  const panelW = Math.max(20, pXmax - pXmin);
-  const panelH = Math.max(20, pYmax - pYmin);
-
-  const translatedBubbles: ComicBubble[] = useMemo(() => {
-    if (!betaTranslationEnabled) return [];
-    return panel.text_boxes
-      .filter((tb) => Boolean(tb.russian_text))
-      .map((tb, i) => ({
-        id: tb.id,
-        panel_id: panel.id,
-        order: i + 1,
-        type:
-          tb.kind === 'caption'
-            ? 'narration'
-            : tb.kind === 'title'
-              ? 'title'
-              : 'speech',
-        box_2d: tb.box_2d,
-        speaker: tb.speaker,
-        original_text: tb.original_text || '',
-        russian_text: tb.russian_text || '',
-        style: tb.kind === 'caption' ? 'caption' : 'normal',
-      }));
-  }, [betaTranslationEnabled, panel]);
 
   const maxCardHeightVh = Math.round(
     Math.max(40, Math.min(88, maxPanelFill))
@@ -126,45 +94,12 @@ const GridPanelCard: React.FC<GridPanelItemProps> = ({
         >
           <img
             src={cropped.url}
-            alt={`${page.name} — Кадр ${panel.index + 1}`}
+            alt={`${page.name} — ${panel.index + 1}`}
             decoding="async"
             referrerPolicy="no-referrer"
             style={{maxHeight: `${maxCardHeightVh}dvh`}}
             className="max-w-full w-auto h-auto block object-contain bg-[#101015] select-none pointer-events-none"
           />
-
-          {betaTranslationEnabled &&
-            translatedBubbles.map((bubble) => {
-              const [bYmin, bXmin, bYmax, bXmax] = bubble.box_2d;
-              const localTop = Math.max(
-                0,
-                Math.min(94, ((bYmin - pYmin) / panelH) * 100)
-              );
-              const localLeft = Math.max(
-                0,
-                Math.min(94, ((bXmin - pXmin) / panelW) * 100)
-              );
-              const localWidth = Math.max(
-                10,
-                Math.min(98 - localLeft, ((bXmax - bXmin) / panelW) * 100)
-              );
-              const localHeight = Math.max(
-                8,
-                Math.min(98 - localTop, ((bYmax - bYmin) / panelH) * 100)
-              );
-              return (
-                <BubbleOverlay
-                  key={bubble.id}
-                  bubble={bubble}
-                  topPct={localTop}
-                  leftPct={localLeft}
-                  widthPct={localWidth}
-                  heightPct={localHeight}
-                  showTranslation={true}
-                  fontScaleMultiplier={fontScaleMultiplier}
-                />
-              );
-            })}
         </div>
       ) : (
         <div className="w-full h-52 animate-pulse bg-[#14141C] rounded-lg" />
@@ -178,8 +113,7 @@ interface SmartGridPageSectionProps {
   maxPanelFill: number;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
-  betaTranslationEnabled: boolean;
-  fontScaleMultiplier: number;
+  lang: AppLanguage;
   registerPageRef: (pageIndex: number, el: HTMLElement | null) => void;
 }
 
@@ -188,10 +122,10 @@ const SmartGridPageSection: React.FC<SmartGridPageSectionProps> = ({
   maxPanelFill,
   paddingMode,
   readingDirection,
-  betaTranslationEnabled,
-  fontScaleMultiplier,
+  lang,
   registerPageRef,
 }) => {
+  const tr = getTranslations(lang);
   const [pageAspect, setPageAspect] = useState<number>(2 / 3);
 
   useEffect(() => {
@@ -283,7 +217,7 @@ const SmartGridPageSection: React.FC<SmartGridPageSectionProps> = ({
       {/* Subtle minimal page divider pill */}
       <div className="flex items-center justify-center py-1">
         <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/[0.08] text-[11px] font-mono-num font-semibold text-slate-400">
-          Стр. {page.index + 1}
+          {lang === 'ru' ? `Стр. ${page.index + 1}` : `Page ${page.index + 1}`}
         </span>
       </div>
 
@@ -298,7 +232,7 @@ const SmartGridPageSection: React.FC<SmartGridPageSectionProps> = ({
           />
           <div className="absolute top-4 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-lg whitespace-nowrap">
             <RefreshCw className="w-3 h-3 animate-spin" />
-            <span>Разбираем кадры стр. {page.index + 1}...</span>
+            <span>{tr.aiSlicingPage(page.index + 1)}</span>
           </div>
         </div>
       ) : (
@@ -316,8 +250,6 @@ const SmartGridPageSection: React.FC<SmartGridPageSectionProps> = ({
                     panel={panel}
                     isSingleRow={false}
                     maxPanelFill={maxPanelFill}
-                    betaTranslationEnabled={betaTranslationEnabled}
-                    fontScaleMultiplier={fontScaleMultiplier}
                   />
                 ))}
               </div>
@@ -329,8 +261,6 @@ const SmartGridPageSection: React.FC<SmartGridPageSectionProps> = ({
                   isNarrowSingle={row.isNarrowSingle}
                   isSingleRow={true}
                   maxPanelFill={maxPanelFill}
-                  betaTranslationEnabled={betaTranslationEnabled}
-                  fontScaleMultiplier={fontScaleMultiplier}
                 />
               </div>
             )
@@ -348,8 +278,7 @@ export const SmartGridView: React.FC<SmartGridViewProps> = ({
   maxPanelFill,
   paddingMode,
   readingDirection,
-  betaTranslationEnabled,
-  fontScaleMultiplier,
+  lang,
   onVisiblePageChange,
   onToggleHud,
 }) => {
@@ -474,7 +403,9 @@ export const SmartGridView: React.FC<SmartGridViewProps> = ({
               }}
               className="px-4 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/[0.08] text-xs font-semibold text-slate-300 cursor-pointer"
             >
-              ↑ Показать предыдущую страницу ({windowRange.start})
+              {lang === 'ru'
+                ? `↑ Показать предыдущую страницу (${windowRange.start})`
+                : `↑ Show previous page (${windowRange.start})`}
             </button>
           </div>
         )}
@@ -486,8 +417,7 @@ export const SmartGridView: React.FC<SmartGridViewProps> = ({
             maxPanelFill={maxPanelFill}
             paddingMode={paddingMode}
             readingDirection={readingDirection}
-            betaTranslationEnabled={betaTranslationEnabled}
-            fontScaleMultiplier={fontScaleMultiplier}
+            lang={lang}
             registerPageRef={registerPageRef}
           />
         ))}
@@ -496,7 +426,7 @@ export const SmartGridView: React.FC<SmartGridViewProps> = ({
         <div ref={sentinelRef} className="h-10 flex items-center justify-center">
           {windowRange.end >= pages.length - 1 && (
             <span className="text-xs text-slate-500 font-medium">
-              Конец выпуска
+              {lang === 'ru' ? 'Конец выпуска' : 'End of issue'}
             </span>
           )}
         </div>

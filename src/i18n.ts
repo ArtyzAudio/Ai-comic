@@ -1,0 +1,556 @@
+export type AppLanguage = 'en' | 'ru';
+
+export const APP_LANGUAGE_STORAGE_KEY = 'comix_ai_lang_v1';
+
+export function loadSavedLanguage(): AppLanguage {
+  if (typeof window === 'undefined') return 'en';
+  try {
+    const saved = window.localStorage.getItem(APP_LANGUAGE_STORAGE_KEY);
+    if (saved === 'ru' || saved === 'en') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'en';
+}
+
+export function saveLanguage(lang: AppLanguage): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(APP_LANGUAGE_STORAGE_KEY, lang);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export interface Translations {
+  // Common
+  appTitle: string;
+  close: string;
+  save: string;
+  reset: string;
+  retry: string;
+  on: string;
+  off: string;
+  backToLibrary: string;
+  library: string;
+
+  // Library Screen
+  navLibrary: string;
+  navModes: string;
+  navFeatures: string;
+  uploadArchive: string;
+  apiKeySavedTooltip: string;
+  apiKeyMissingTooltip: string;
+  apiKeyButtonSaved: string;
+  apiKeyButtonMissing: string;
+  heroBadge: string;
+  heroTitle: string;
+  heroDescription: string;
+  downloadDemoCbz: string;
+  installPwa: string;
+  addToHomeIos: string;
+  featureCinemaTitle: string;
+  featureCinemaDesc: string;
+  featureSoftStageTitle: string;
+  featureSoftStageDesc: string;
+  featureTabletProTitle: string;
+  featureTabletProDesc: string;
+  recentComics: string;
+  recentComicsSubtitle: string;
+  openDemoIssue: string;
+  emptyLibraryTitle: string;
+  emptyLibraryDesc: string;
+  chooseFile: string;
+  launchDemo: string;
+  deleteFromLibrary: string;
+  directionWestern: string;
+  directionManga: string;
+  aiProgressLabel: (done: number, total: number) => string;
+  pageOfTotal: (current: number, total: number) => string;
+  kbUnit: string;
+  mbUnit: string;
+  arch1Title: string;
+  arch1Desc: string;
+  arch2Title: string;
+  arch2Desc: string;
+  arch3Title: string;
+  arch3Desc: string;
+  iosModalTitle: string;
+  iosModalStep1: string;
+  iosModalStep2: string;
+  iosModalStep3: string;
+  gotIt: string;
+
+  // API Key Modal
+  apiModalTitle: string;
+  apiModalSubtitle: string;
+  apiModalLabel: string;
+  apiModalPlaceholder: string;
+  apiModalShowKey: string;
+  apiModalHideKey: string;
+  apiModalGetFreeKey: string;
+  apiModalSecurityNote: string;
+  apiModalSaveAndStart: string;
+  apiModalSkipForNow: string;
+  apiModalErrorEmpty: string;
+  apiModalErrorShort: string;
+
+  // Reading Modes
+  modeCinemaZoom: string;
+  modeCinemaZoomShort: string;
+  modeTabletPro: string;
+  modeTabletProShort: string;
+  modeSmartGrid: string;
+  modeSmartGridShort: string;
+  modeSoftStage: string;
+  modeSoftStageShort: string;
+  modeFullPage: string;
+  modeFullPageShort: string;
+
+  // Transition Styles (Cinema Zoom)
+  transitionSectionTitle: string;
+  transitionCinemaGlide: string;
+  transitionPageContext: string;
+  transitionSoftDissolve: string;
+  transitionFastSnap: string;
+
+  // Transition Speeds
+  speedSectionTitle: string;
+  speedCalm: string;
+  speedSmooth: string;
+  speedFast: string;
+
+  // Full Page options
+  twoPageSpread: string;
+  twoPageSpreadHint: string;
+
+  // HUD & Badges
+  pageOnlyBadge: (page: number, total: number) => string;
+  pageFullBadge: (page: number, total: number) => string;
+  pagePanelBadge: (page: number, total: number, panel: number, totalPanels: number) => string;
+  compactPagePanelBadge: (page: number, panel: number, totalPanels: number) => string;
+  showHudTooltip: string;
+  settingsSizePill: string;
+  settingsSizeTooltip: string;
+  fullscreenEnterTooltip: string;
+  fullscreenExitTooltip: string;
+  fullscreenEnterAria: string;
+  fullscreenExitAria: string;
+  iosFullscreenToastPrefix: string;
+  iosFullscreenToastAction: string;
+  dismissToast: string;
+  aiSlicingPage: (page: number) => string;
+  forceSliceButton: string;
+  forceSliceTooltip: string;
+  resetZoom1x: string;
+  prevAria: string;
+  nextAria: string;
+  pageScrubberAria: string;
+  zoomToggleTitle: string;
+  pageMapHeader: (page: number, count: number) => string;
+  tapPanelHint: string;
+
+  // Settings Sheet
+  settingsTitle: string;
+  tabSize: string;
+  tabRegime: string;
+  tabMore: string;
+  closeSettings: string;
+  presetBook: string;
+  presetComfort: string;
+  presetLarge: string;
+  sliderMaxHeight: string;
+  sliderMaxZoom: string;
+  sliderSpotlightDim: string;
+  paddingLabel: string;
+  paddingNormal: string;
+  paddingExtra: string;
+  directionLabel: string;
+  fullPageFirstLabel: string;
+  aiQueueProgress: string;
+  pause: string;
+  resume: string;
+  finishMissing: string;
+  rescanPage: (page: number) => string;
+  customApiKeyLabel: string;
+  directModeBadge: string;
+  needApiKeyBadge: string;
+  serverApiBadge: string;
+  customApiKeyPlaceholder: string;
+  resetKeyTooltip: string;
+  languageLabel: string;
+  aiStatusTooltip: string;
+
+  // Errors & status messages
+  errOpenFromStorage: string;
+  errArchiveOpen: string;
+  errDownloadDemo: string;
+  errAiOverloaded: string;
+  errAiNoKey: string;
+  errAiInvalidKey: string;
+  errAiNoPanels: string;
+  errServerUnavailable: string;
+  errRequestTooLarge: string;
+  preparingDemo: string;
+}
+
+const EN: Translations = {
+  appTitle: 'ComiX AI',
+  close: 'Close',
+  save: 'Save',
+  reset: 'Reset',
+  retry: 'Retry',
+  on: 'On',
+  off: 'Off',
+  backToLibrary: 'Back to Library',
+  library: 'Library',
+
+  navLibrary: 'Library',
+  navModes: 'Reading Modes',
+  navFeatures: 'Smart Slicing',
+  uploadArchive: 'Open .CBZ / .CBR',
+  apiKeySavedTooltip: 'Gemini API key saved (click to change)',
+  apiKeyMissingTooltip: 'Set Gemini API key',
+  apiKeyButtonSaved: 'API Key',
+  apiKeyButtonMissing: 'Add API Key',
+  heroBadge: 'Smart AI Comic Reader · 11" Tablets, iPhone & Desktop PWA',
+  heroTitle: 'Silky panel-by-panel .CBZ & .CBR reading without clipped bubbles',
+  heroDescription:
+    'Load any .CBZ, .CBR, or .ZIP comic archive 100% locally in your browser. AI detects every panel and speech bubble, expands frames for text-safe cropping, and caches everything in IndexedDB for instant offline reading.',
+  downloadDemoCbz: 'Download Demo .CBZ',
+  installPwa: 'Install App (PWA)',
+  addToHomeIos: 'Add to Home Screen (iOS)',
+  featureCinemaTitle: 'Cinema Zoom & Soft Stage',
+  featureCinemaDesc:
+    'Smooth GPU camera glides with dual-layer spotlight crossfades, or calm panel cross-dissolves on a clean dark stage.',
+  featureSoftStageTitle: 'Tablet PRO & Smart Grid',
+  featureSoftStageDesc:
+    '40/60 split-stage with clickable page minimap on landscape tablets, or adaptive 2-up vertical scroll in portrait.',
+  featureTabletProTitle: 'Full Page & 2-Page Spread',
+  featureTabletProDesc:
+    'Classic unobstructed full-page reading with optional 2-page spread on wide screens and pinch/double-tap zoom.',
+  recentComics: 'Recent Comics',
+  recentComicsSubtitle:
+    'All pages and AI panel layouts are cached locally in IndexedDB with zero repeat requests',
+  openDemoIssue: 'Open Demo Issue',
+  emptyLibraryTitle: 'Your library is empty',
+  emptyLibraryDesc:
+    'Upload a .CBZ / .CBR archive from your tablet, phone, or computer, or try the built-in demo issue.',
+  chooseFile: 'Choose .CBZ / .CBR File',
+  launchDemo: 'Launch Demo Issue',
+  deleteFromLibrary: 'Remove from library',
+  directionWestern: 'Western (→)',
+  directionManga: 'Manga (←)',
+  aiProgressLabel: (done, total) => `AI: ${done} / ${total} pp.`,
+  pageOfTotal: (current, total) => `Page ${current} of ${total}`,
+  kbUnit: 'KB',
+  mbUnit: 'MB',
+  arch1Title: '01. 100% Local Archive Extraction',
+  arch1Desc:
+    'CBZ (JSZip) and CBR (WASM unrar) unpack directly on your device — zero server uploads, even for large 200 MB issues.',
+  arch2Title: '02. Text-Safe Panel Geometry',
+  arch2Desc:
+    'AI detects every panel and protruding speech bubble or gutter caption so frames never slice through dialogue.',
+  arch3Title: '03. Instant IndexedDB Cache',
+  arch3Desc:
+    'Unpacked pages and panel coordinates stay cached on your device for instant offline reopening.',
+  iosModalTitle: 'Install ComiX AI on iPhone / iPad',
+  iosModalStep1: 'Tap the Share button in the Safari toolbar.',
+  iosModalStep2: 'Scroll down and choose Add to Home Screen.',
+  iosModalStep3: 'Launch ComiX AI fullscreen without Safari browser bars.',
+  gotIt: 'Got it',
+
+  apiModalTitle: 'Enter your free Gemini API key (once for this device)',
+  apiModalSubtitle:
+    'Used for smart AI panel and speech-bubble detection directly in your browser with no backend server.',
+  apiModalLabel: 'Gemini API key',
+  apiModalPlaceholder: 'AIzaSy...',
+  apiModalShowKey: 'Show key',
+  apiModalHideKey: 'Hide key',
+  apiModalGetFreeKey: 'Get a free key in Google AI Studio',
+  apiModalSecurityNote:
+    'Your key is stored only in this device’s localStorage and sent directly to Google Gemini API. You can change it anytime in Settings.',
+  apiModalSaveAndStart: 'Save & Start',
+  apiModalSkipForNow: 'Skip for now (go to library)',
+  apiModalErrorEmpty: 'Please paste your Gemini API key.',
+  apiModalErrorShort: 'That key looks too short. Make sure you copied the full key.',
+
+  modeCinemaZoom: 'Cinema Zoom',
+  modeCinemaZoomShort: 'Cinema',
+  modeTabletPro: 'Tablet PRO',
+  modeTabletProShort: 'PRO',
+  modeSmartGrid: 'Smart Grid',
+  modeSmartGridShort: 'Grid',
+  modeSoftStage: 'Soft Stage',
+  modeSoftStageShort: 'Stage',
+  modeFullPage: 'Full Page',
+  modeFullPageShort: 'Page',
+
+  transitionSectionTitle: 'Cinema Zoom Transition',
+  transitionCinemaGlide: 'Cinema Glide',
+  transitionPageContext: 'Page Context',
+  transitionSoftDissolve: 'Soft Dissolve',
+  transitionFastSnap: 'Fast Snap',
+
+  speedSectionTitle: 'Transition Speed',
+  speedCalm: 'Calm',
+  speedSmooth: 'Smooth',
+  speedFast: 'Fast',
+
+  twoPageSpread: '2-Page Spread (Landscape)',
+  twoPageSpreadHint: 'Show two pages side by side on wide landscape screens',
+
+  pageOnlyBadge: (page, total) => `Page ${page}/${total}`,
+  pageFullBadge: (page, total) => `Page ${page}/${total} • Full`,
+  pagePanelBadge: (page, total, panel, totalPanels) =>
+    `Page ${page}/${total} • Panel ${panel}/${totalPanels}`,
+  compactPagePanelBadge: (page, panel, totalPanels) =>
+    `Page ${page} • Panel ${panel}/${totalPanels}`,
+  showHudTooltip: 'Show controls (H)',
+  settingsSizePill: 'Settings',
+  settingsSizeTooltip: 'Open reading & size settings',
+  fullscreenEnterTooltip: 'Fullscreen (F)',
+  fullscreenExitTooltip: 'Exit Fullscreen (F)',
+  fullscreenEnterAria: 'Enter fullscreen',
+  fullscreenExitAria: 'Exit fullscreen',
+  iosFullscreenToastPrefix: 'For true fullscreen on iPhone without Safari bars:',
+  iosFullscreenToastAction: 'Share → Add to Home Screen',
+  dismissToast: 'Dismiss hint',
+  aiSlicingPage: (page) => `AI slicing page ${page}...`,
+  forceSliceButton: 'Force slice',
+  forceSliceTooltip: 'Force split this page into individual panels',
+  resetZoom1x: 'Reset 1×',
+  prevAria: 'Previous',
+  nextAria: 'Next',
+  pageScrubberAria: 'Page scrubber',
+  zoomToggleTitle: 'Toggle 1.8× zoom (or double-tap)',
+  pageMapHeader: (page, count) => `Page ${page} • ${count} panels`,
+  tapPanelHint: 'Tap any panel',
+
+  settingsTitle: 'Reader Settings',
+  tabSize: 'Size',
+  tabRegime: 'Mode',
+  tabMore: 'More',
+  closeSettings: 'Close settings',
+  presetBook: 'Book',
+  presetComfort: 'Comfort',
+  presetLarge: 'Large',
+  sliderMaxHeight: 'Max panel height',
+  sliderMaxZoom: 'Max small-panel zoom',
+  sliderSpotlightDim: 'Background dim',
+  paddingLabel: 'Frame margin:',
+  paddingNormal: 'Normal',
+  paddingExtra: '+Extra',
+  directionLabel: 'Reading order:',
+  fullPageFirstLabel: 'Full page first:',
+  aiQueueProgress: 'AI progress:',
+  pause: 'Pause',
+  resume: 'Resume',
+  finishMissing: 'Finish missing',
+  rescanPage: (page) => `Rescan p. ${page}`,
+  customApiKeyLabel: 'Gemini API Key:',
+  directModeBadge: 'Direct (browser)',
+  needApiKeyBadge: 'Key needed',
+  serverApiBadge: 'Server /api',
+  customApiKeyPlaceholder: 'AIza... (leave empty for /api)',
+  resetKeyTooltip: 'Clear saved key',
+  languageLabel: 'Language:',
+  aiStatusTooltip: 'Background AI queue status',
+
+  errOpenFromStorage: 'Could not open comic from local storage.',
+  errArchiveOpen: 'Could not open archive.',
+  errDownloadDemo: 'Could not download demo .CBZ.',
+  errAiOverloaded: 'AI service is temporarily busy. Tap Retry.',
+  errAiNoKey: 'Gemini API key is missing. Add your free key in Settings → More.',
+  errAiInvalidKey: 'Invalid Gemini API key. Check it in Settings → More.',
+  errAiNoPanels: 'Could not detect panels on this page. Tap Retry.',
+  errServerUnavailable:
+    'Backend /api is unavailable on static hosting. Add your free Gemini API key in Settings → More.',
+  errRequestTooLarge: 'Request payload exceeded server limit.',
+  preparingDemo: 'Generating demo comic...',
+};
+
+const RU: Translations = {
+  appTitle: 'ComiX AI',
+  close: 'Закрыть',
+  save: 'Сохранить',
+  reset: 'Сброс',
+  retry: 'Повторить',
+  on: 'Вкл',
+  off: 'Выкл',
+  backToLibrary: 'Назад в библиотеку',
+  library: 'Библиотека',
+
+  navLibrary: 'Библиотека',
+  navModes: 'Режимы чтения',
+  navFeatures: 'Точная нарезка',
+  uploadArchive: 'Загрузить .CBZ / .CBR',
+  apiKeySavedTooltip: 'Gemini API ключ сохранён (нажмите, чтобы изменить)',
+  apiKeyMissingTooltip: 'Указать Gemini API ключ',
+  apiKeyButtonSaved: 'API ключ',
+  apiKeyButtonMissing: 'Ввести ключ',
+  heroBadge: 'Умный ИИ-ридер · Планшеты 11", iPhone и ПК (PWA)',
+  heroTitle: 'Плавная покадровая нарезка .CBZ и .CBR без обрезанных пузырей',
+  heroDescription:
+    'Загрузите любой архив .CBZ, .CBR или .ZIP полностью локально в браузере. ИИ определяет геометрию каждого кадра и выступающих пузырей, расширяет рамки с защитой текста и кэширует всё в IndexedDB для мгновенного офлайн-чтения.',
+  downloadDemoCbz: 'Скачать демо .CBZ',
+  installPwa: 'Установить (PWA)',
+  addToHomeIos: 'На экран «Домой» (iOS)',
+  featureCinemaTitle: 'Кино-зум и Мягкая сцена',
+  featureCinemaDesc:
+    'Спокойный GPU-полёт камеры с двойным кроссфейдом маски или мягкое растворение кадров на тёмной сцене.',
+  featureSoftStageTitle: 'Планшет PRO и Умная сетка',
+  featureSoftStageDesc:
+    'Сплит 40/60 с кликабельной картой страницы на планшете или адаптивная 2-колоночная лента в портрете.',
+  featureTabletProTitle: 'Вся страница и разворот',
+  featureTabletProDesc:
+    'Классическое чтение целых страниц с режимом разворота 2 страниц на широких экранах и зумом.',
+  recentComics: 'Недавние комиксы',
+  recentComicsSubtitle:
+    'Все страницы и разметка кадров сохраняются локально в IndexedDB без повторных запросов',
+  openDemoIssue: 'Открыть демо-выпуск',
+  emptyLibraryTitle: 'Ваша библиотека пока пуста',
+  emptyLibraryDesc:
+    'Загрузите файл .CBZ / .CBR с планшета, телефона или ПК, либо откройте встроенный демо-комикс.',
+  chooseFile: 'Выбрать файл .CBZ / .CBR',
+  launchDemo: 'Запустить демо-выпуск',
+  deleteFromLibrary: 'Удалить из библиотеки',
+  directionWestern: 'Западный (→)',
+  directionManga: 'Манга (←)',
+  aiProgressLabel: (done, total) => `ИИ: ${done} / ${total} стр.`,
+  pageOfTotal: (current, total) => `стр. ${current} из ${total}`,
+  kbUnit: 'КБ',
+  mbUnit: 'МБ',
+  arch1Title: '01. 100% локальная распаковка',
+  arch1Desc:
+    'Архивы .CBZ (JSZip) и .CBR (WASM unrar) распаковываются прямо на устройстве без отправки файлов на сервер.',
+  arch2Title: '02. Защита пузырей и выносных титров',
+  arch2Desc:
+    'ИИ находит все кадры и речевые пузыри, расширяя рамку так, чтобы диалоги никогда не обрезались.',
+  arch3Title: '03. Мгновенный кэш в IndexedDB',
+  arch3Desc:
+    'Распакованные страницы и координаты кадров хранятся локально — повторное открытие работает мгновенно и офлайн.',
+  iosModalTitle: 'Установка ComiX AI на iPhone / iPad',
+  iosModalStep1: 'Нажмите кнопку «Поделиться» в нижней панели Safari.',
+  iosModalStep2: 'Прокрутите меню вниз и выберите «На экран „Домой“».',
+  iosModalStep3: 'Запустите ComiX AI во весь экран без рамок браузера.',
+  gotIt: 'Понятно',
+
+  apiModalTitle: 'Введите ваш бесплатный Gemini API ключ (1 раз для этого устройства)',
+  apiModalSubtitle:
+    'Нужен для умной ИИ-нарезки кадров и пузырей прямо в браузере без сервера.',
+  apiModalLabel: 'Gemini API ключ',
+  apiModalPlaceholder: 'AIzaSy...',
+  apiModalShowKey: 'Показать ключ',
+  apiModalHideKey: 'Скрыть ключ',
+  apiModalGetFreeKey: 'Где взять бесплатный ключ? Google AI Studio',
+  apiModalSecurityNote:
+    'Ключ сохраняется только в localStorage этого устройства и отправляется напрямую в Google Gemini API. Поменять его можно в любой момент в Настройках.',
+  apiModalSaveAndStart: 'Сохранить и начать',
+  apiModalSkipForNow: 'Ввести позже (продолжить в библиотеку)',
+  apiModalErrorEmpty: 'Пожалуйста, вставьте ваш Gemini API ключ.',
+  apiModalErrorShort: 'Ключ выглядит слишком коротким. Проверьте, что скопировали его целиком.',
+
+  modeCinemaZoom: 'Кино-зум',
+  modeCinemaZoomShort: 'Кино',
+  modeTabletPro: 'Планшет PRO',
+  modeTabletProShort: 'PRO',
+  modeSmartGrid: 'Умная сетка',
+  modeSmartGridShort: 'Сетка',
+  modeSoftStage: 'Мягкая сцена',
+  modeSoftStageShort: 'Сцена',
+  modeFullPage: 'Вся страница',
+  modeFullPageShort: 'Стр.',
+
+  transitionSectionTitle: 'Переход в Кино-зуме',
+  transitionCinemaGlide: 'Кино-полёт',
+  transitionPageContext: 'Контекст страницы',
+  transitionSoftDissolve: 'Мягкий кроссфейд',
+  transitionFastSnap: 'Быстрый переход',
+
+  speedSectionTitle: 'Скорость перехода',
+  speedCalm: 'Спокойно',
+  speedSmooth: 'Плавно',
+  speedFast: 'Быстро',
+
+  twoPageSpread: 'Разворот 2 стр. (Альбом)',
+  twoPageSpreadHint: 'Показывать две страницы рядом на широких экранах',
+
+  pageOnlyBadge: (page, total) => `Стр. ${page}/${total}`,
+  pageFullBadge: (page, total) => `Стр. ${page}/${total} • Вся стр.`,
+  pagePanelBadge: (page, total, panel, totalPanels) =>
+    `Стр. ${page}/${total} • Кадр ${panel}/${totalPanels}`,
+  compactPagePanelBadge: (page, panel, totalPanels) =>
+    `Стр. ${page} • Кадр ${panel}/${totalPanels}`,
+  showHudTooltip: 'Показать панель управления (H)',
+  settingsSizePill: 'Настройки',
+  settingsSizeTooltip: 'Открыть настройки чтения и размера',
+  fullscreenEnterTooltip: 'На весь экран (F)',
+  fullscreenExitTooltip: 'Выйти из полного экрана (F)',
+  fullscreenEnterAria: 'На весь экран',
+  fullscreenExitAria: 'Выйти из полного экрана',
+  iosFullscreenToastPrefix: 'На iPhone для полного экрана без панели Safari:',
+  iosFullscreenToastAction: 'Поделиться → На экран «Домой»',
+  dismissToast: 'Закрыть подсказку',
+  aiSlicingPage: (page) => `ИИ нарезает кадры стр. ${page}...`,
+  forceSliceButton: 'Нарезать принудительно',
+  forceSliceTooltip: 'Принудительно разбить страницу на отдельные кадры',
+  resetZoom1x: 'Сброс 1×',
+  prevAria: 'Назад',
+  nextAria: 'Вперёд',
+  pageScrubberAria: 'Полоса прокрутки страниц',
+  zoomToggleTitle: 'Увеличить 1.8× (или двойной тап)',
+  pageMapHeader: (page, count) => `Стр. ${page} • ${count} кадр.`,
+  tapPanelHint: 'Нажмите на кадр',
+
+  settingsTitle: 'Настройки чтения',
+  tabSize: 'Размер',
+  tabRegime: 'Режим',
+  tabMore: 'Ещё',
+  closeSettings: 'Закрыть настройки',
+  presetBook: 'Книжный',
+  presetComfort: 'Комфорт',
+  presetLarge: 'Крупно',
+  sliderMaxHeight: 'Макс. высота кадра',
+  sliderMaxZoom: 'Макс. зум мелких кадров',
+  sliderSpotlightDim: 'Затемнение фона',
+  paddingLabel: 'Запас рамки:',
+  paddingNormal: 'Обычный',
+  paddingExtra: '+Запас',
+  directionLabel: 'Направление:',
+  fullPageFirstLabel: 'Вся страница сначала:',
+  aiQueueProgress: 'ИИ прогресс:',
+  pause: 'Пауза',
+  resume: 'Продолжить',
+  finishMissing: 'Доделать пропущенные',
+  rescanPage: (page) => `Пересканировать стр. ${page}`,
+  customApiKeyLabel: 'Gemini API Key:',
+  directModeBadge: 'Прямой режим (браузер)',
+  needApiKeyBadge: 'Нужен ключ',
+  serverApiBadge: 'Сервер /api',
+  customApiKeyPlaceholder: 'AIza... (оставьте пустым для /api)',
+  resetKeyTooltip: 'Сбросить ключ',
+  languageLabel: 'Язык:',
+  aiStatusTooltip: 'Статус фонового анализа всего выпуска',
+
+  errOpenFromStorage: 'Не удалось открыть комикс из локального хранилища.',
+  errArchiveOpen: 'Не удалось открыть архив.',
+  errDownloadDemo: 'Не удалось скачать демо-архив.',
+  errAiOverloaded: 'Сервер ИИ временно перегружен. Нажмите «Повторить».',
+  errAiNoKey: 'Не указан Gemini API ключ. Введите бесплатный ключ в «Настройки → Ещё».',
+  errAiInvalidKey: 'Неверный Gemini API ключ. Проверьте ключ в «Настройки → Ещё».',
+  errAiNoPanels: 'Не удалось распознать кадры страницы. Нажмите «Повторить».',
+  errServerUnavailable:
+    'Сервер /api недоступен (статический хостинг). Добавьте свой бесплатный Gemini API ключ в «Настройки → Ещё».',
+  errRequestTooLarge: 'Размер запроса превысил лимит сервера.',
+  preparingDemo: 'Создание демо-комикса...',
+};
+
+export const TRANSLATIONS: Record<AppLanguage, Translations> = {
+  en: EN,
+  ru: RU,
+};
+
+export function getTranslations(lang: AppLanguage): Translations {
+  return TRANSLATIONS[lang] || EN;
+}

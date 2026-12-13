@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {
-  ComicBubble,
   ComicPage,
   PaddingMode,
   ReadingDirection,
@@ -15,8 +14,7 @@ import {
   computeWholePanelCamera,
   type PanelSizeSettings,
 } from '../services/cameraEngine';
-import {BubbleOverlay} from './BubbleOverlay';
-import {InPlaceBubblePopLayer} from './InPlaceBubblePopLayer';
+import {getTranslations, type AppLanguage} from '../i18n';
 import {ZoomIn, ZoomOut} from 'lucide-react';
 
 interface TabletProViewProps {
@@ -25,8 +23,7 @@ interface TabletProViewProps {
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
-  betaTranslationEnabled: boolean;
-  fontScaleMultiplier: number;
+  lang: AppLanguage;
   onSelectPanelIndex: (index: number) => void;
   onNextPanel: () => void;
   onPrevPanel: () => void;
@@ -41,13 +38,13 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   panelSizeSettings,
   paddingMode,
   readingDirection,
-  betaTranslationEnabled,
-  fontScaleMultiplier,
+  lang,
   onSelectPanelIndex,
   onNextPanel,
   onPrevPanel,
   onToggleHud,
 }) => {
+  const tr = getTranslations(lang);
   const rightStageRef = useRef<HTMLDivElement>(null);
   const [pageNaturalSize, setPageNaturalSize] = useState<{w: number; h: number}>(
     () => ({
@@ -77,7 +74,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
     x: 0,
     y: 0,
   });
-  const [isHoldingHideBubbles, setIsHoldingHideBubbles] = useState(false);
 
   const touchStartRef = useRef<{
     x: number;
@@ -89,15 +85,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   } | null>(null);
   const lastTapRef = useRef<{time: number; x: number; y: number} | null>(null);
   const singleTapTimerRef = useRef<number | null>(null);
-  const holdTimerRef = useRef<number | null>(null);
-  const suppressNextClickRef = useRef<boolean>(false);
-
-  const clearHoldTimer = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-  };
 
   useEffect(() => {
     setPageNaturalSize({
@@ -149,13 +136,11 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   );
   const activePanel = resolvedPanels[safeActiveIdx] || resolvedPanels[0];
 
-  // Automatically reset manual 1.8x zoom and hold state smoothly when switching panels or pages
+  // Automatically reset manual 1.8x zoom smoothly when switching panels or pages
   useEffect(() => {
     setIsZoomedIn(false);
     setIsDraggingZoom(false);
     setPanOffset({x: 0, y: 0});
-    setIsHoldingHideBubbles(false);
-    clearHoldTimer();
   }, [page.index, safeActiveIdx]);
 
   // Pre-decoded, DPR-safe high-res canvas crop of the active whole panel
@@ -200,7 +185,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
       if (singleTapTimerRef.current !== null) {
         window.clearTimeout(singleTapTimerRef.current);
       }
-      clearHoldTimer();
     };
   }, []);
 
@@ -230,37 +214,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
       panelSizeSettings.maxZoomFactor,
     ]
   );
-
-  const showInPlaceBubbles = Boolean(
-    panelSizeSettings.inPlaceBubblePopEnabled &&
-      !isZoomedIn &&
-      camera.needsInPlaceBubblePop &&
-      activePanel &&
-      activePanel.text_boxes.length > 0
-  );
-
-  // Optional Beta Russian translation overlays mapped relative to activePanel.safe_box
-  const translatedBubbles: ComicBubble[] = useMemo(() => {
-    if (!betaTranslationEnabled || !activePanel) return [];
-    return activePanel.text_boxes
-      .filter((tb) => Boolean(tb.russian_text))
-      .map((tb, i) => ({
-        id: tb.id,
-        panel_id: activePanel.id,
-        order: i + 1,
-        type:
-          tb.kind === 'caption'
-            ? 'narration'
-            : tb.kind === 'title'
-              ? 'title'
-              : 'speech',
-        box_2d: tb.box_2d,
-        speaker: tb.speaker,
-        original_text: tb.original_text || '',
-        russian_text: tb.russian_text || '',
-        style: tb.kind === 'caption' ? 'caption' : 'normal',
-      }));
-  }, [betaTranslationEnabled, activePanel]);
 
   const clampPan = (px: number, py: number) => {
     const maxPanX = Math.max(
@@ -294,27 +247,8 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
     setIsZoomedIn(true);
   };
 
-  const startHoldToHideBubbles = () => {
-    clearHoldTimer();
-    if (!showInPlaceBubbles) return;
-    holdTimerRef.current = window.setTimeout(() => {
-      holdTimerRef.current = null;
-      setIsHoldingHideBubbles(true);
-      suppressNextClickRef.current = true;
-    }, 210);
-  };
-
-  const endHoldToHideBubbles = () => {
-    clearHoldTimer();
-    if (isHoldingHideBubbles) {
-      setIsHoldingHideBubbles(false);
-    }
-  };
-
   const handleRightStageTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
-      clearHoldTimer();
-      setIsHoldingHideBubbles(false);
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       touchStartRef.current = {
@@ -328,7 +262,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
       return;
     }
     if (e.touches.length === 1) {
-      startHoldToHideBubbles();
       touchStartRef.current = {
         x: e.touches[0].clientX,
         y: e.touches[0].clientY,
@@ -343,8 +276,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   const handleRightStageTouchMove = (e: React.TouchEvent) => {
     if (!touchStartRef.current) return;
     if (e.touches.length === 2 && touchStartRef.current.pinchDist) {
-      clearHoldTimer();
-      setIsHoldingHideBubbles(false);
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.hypot(dx, dy);
@@ -360,9 +291,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
     if (e.touches.length === 1) {
       const dx = e.touches[0].clientX - touchStartRef.current.x;
       const dy = e.touches[0].clientY - touchStartRef.current.y;
-      if (Math.hypot(dx, dy) > 8) {
-        clearHoldTimer();
-      }
       if (isZoomedIn && Math.hypot(dx, dy) > 5) {
         setIsDraggingZoom(true);
         setPanOffset(
@@ -376,15 +304,12 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   };
 
   const handleRightStageTouchEnd = (e: React.TouchEvent) => {
-    const wasHolding = isHoldingHideBubbles;
-    endHoldToHideBubbles();
-
     setIsDraggingZoom(false);
     if (!touchStartRef.current || e.changedTouches.length === 0) return;
     const start = touchStartRef.current;
     touchStartRef.current = null;
 
-    if (start.pinchDist !== null || isZoomedIn || wasHolding) return;
+    if (start.pinchDist !== null || isZoomedIn) return;
 
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
@@ -404,11 +329,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   };
 
   const handleRightStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (suppressNextClickRef.current) {
-      suppressNextClickRef.current = false;
-      return;
-    }
-
     const now = Date.now();
     const clickX = e.clientX;
     const clickY = e.clientY;
@@ -459,11 +379,6 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
     }, 215);
   };
 
-  const [pYmin, pXmin, pYmax, pXmax] = activePanel
-    ? activePanel.safe_box
-    : ([0, 0, 1000, 1000] as [number, number, number, number]);
-  const panelW = Math.max(20, pXmax - pXmin);
-  const panelH = Math.max(20, pYmax - pYmin);
   const pageAspect = pageNaturalSize.w / Math.max(1, pageNaturalSize.h);
 
   return (
@@ -514,7 +429,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
                   height: `${(ymax - ymin) / 10}%`,
                   width: `${(xmax - xmin) / 10}%`,
                 }}
-                title={`Кадр ${idx + 1}`}
+                title={lang === 'ru' ? `Кадр ${idx + 1}` : `Panel ${idx + 1}`}
                 className={`absolute transition-all duration-200 rounded-md cursor-pointer ${
                   isActive
                     ? 'z-20 ring-2 ring-amber-400 bg-amber-400/12 shadow-[0_0_24px_rgba(245,158,11,0.45)]'
@@ -536,17 +451,13 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
         </div>
       </div>
 
-      {/* RIGHT COLUMN (~60% width on landscape, 100% on narrow portrait): Whole-panel razor-sharp fitted stage + In-Place Bubble Pop */}
+      {/* RIGHT COLUMN (~60% width on landscape, 100% on narrow portrait): Whole-panel razor-sharp fitted stage */}
       <div
         ref={rightStageRef}
         onClick={handleRightStageClick}
-        onMouseDown={() => startHoldToHideBubbles()}
-        onMouseUp={() => endHoldToHideBubbles()}
-        onMouseLeave={() => endHoldToHideBubbles()}
         onTouchStart={handleRightStageTouchStart}
         onTouchMove={handleRightStageTouchMove}
         onTouchEnd={handleRightStageTouchEnd}
-        onTouchCancel={endHoldToHideBubbles}
         className="flex-1 md:w-[60%] h-full relative flex items-center justify-center rounded-xl bg-[#101015]/80 border border-white/[0.06] overflow-hidden touch-none cursor-pointer"
       >
         <div className="w-full h-full flex items-center justify-center overflow-hidden relative">
@@ -566,66 +477,14 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
             >
               <img
                 src={cropped.url}
-                alt={`${page.name} — Кадр ${safeActiveIdx + 1}`}
+                alt={`${page.name} — ${safeActiveIdx + 1}`}
                 decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full block object-contain bg-[#101015] pointer-events-none select-none"
               />
-
-              {/* Optional Beta Russian Translation overlays mapped into the cropped safe_box */}
-              {betaTranslationEnabled &&
-                translatedBubbles.map((bubble) => {
-                  const [bYmin, bXmin, bYmax, bXmax] = bubble.box_2d;
-                  const localTop = Math.max(
-                    0,
-                    Math.min(94, ((bYmin - pYmin) / panelH) * 100)
-                  );
-                  const localLeft = Math.max(
-                    0,
-                    Math.min(94, ((bXmin - pXmin) / panelW) * 100)
-                  );
-                  const localWidth = Math.max(
-                    10,
-                    Math.min(98 - localLeft, ((bXmax - bXmin) / panelW) * 100)
-                  );
-                  const localHeight = Math.max(
-                    8,
-                    Math.min(98 - localTop, ((bYmax - bYmin) / panelH) * 100)
-                  );
-                  return (
-                    <BubbleOverlay
-                      key={bubble.id}
-                      bubble={bubble}
-                      topPct={localTop}
-                      leftPct={localLeft}
-                      widthPct={localWidth}
-                      heightPct={localHeight}
-                      showTranslation={true}
-                      fontScaleMultiplier={fontScaleMultiplier}
-                    />
-                  );
-                })}
             </div>
           ) : (
             <div className="w-64 h-64 rounded-xl bg-[#101015] border border-white/[0.06] animate-pulse" />
-          )}
-
-          {/* In-Place Smart Bubble Magnification («Увеличивать мелкие пузыри на месте») */}
-          {showInPlaceBubbles && activePanel && (
-            <InPlaceBubblePopLayer
-              pageDataUrl={page.dataUrl}
-              pageNaturalW={pageNaturalSize.w}
-              pageNaturalH={pageNaturalSize.h}
-              stageW={stageMetrics.w}
-              stageH={stageMetrics.h}
-              cameraCenterX={camera.centerX}
-              cameraCenterY={camera.centerY}
-              finalScale={camera.scale}
-              basePageScale={camera.basePageScale}
-              inPlaceBubbleScale={panelSizeSettings.inPlaceBubbleScale}
-              textBoxes={activePanel.text_boxes}
-              hiddenByHold={isHoldingHideBubbles}
-            />
           )}
         </div>
 
@@ -640,7 +499,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
             });
           }}
           className="absolute bottom-14 right-3 z-30 h-9 px-2.5 rounded-xl bg-[#0B0B10]/92 hover:bg-[#161622] border border-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer"
-          title="Увеличить 1.8× (или двойной тап по кадру)"
+          title={tr.zoomToggleTitle}
         >
           {isZoomedIn ? (
             <>
