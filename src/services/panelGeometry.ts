@@ -144,14 +144,15 @@ export function resolveTextSafePanels(
 
   const assignedTextIds = new Set<string>();
 
-  // Step 1: Union each panel with explicitly linked text_ids AND any text_box overlapping >= 12% of its own area
+  // Step 1: Union each panel with explicitly linked text_ids AND any text_box overlapping >= 35% of its own area
+  // (35% threshold prevents small inset panels like "SNAP" from swallowing neighboring panels' speech bubbles)
   for (const wp of workingPanels) {
     for (const tb of allTextBoxes) {
       const tbArea = Math.max(1, boxArea(tb.box_2d));
       const overlapRatio = intersectionArea(wp.raw_box, tb.box_2d) / tbArea;
       const isLinked = wp.attachedTextIds.has(tb.id);
 
-      if (isLinked || overlapRatio >= 0.12) {
+      if (isLinked || overlapRatio >= 0.35) {
         wp.attachedTextIds.add(tb.id);
         wp.safe_box = unionBox(wp.safe_box, tb.box_2d);
         assignedTextIds.add(tb.id);

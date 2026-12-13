@@ -22,8 +22,10 @@ import {ZoomOut} from 'lucide-react';
 
 interface CinemaZoomViewProps {
   page: ComicPage;
-  /** -1 = full page overview, 0..N-1 = resolved panel index */
+  /** -1 = Step 0 clean full page overview, 0..N-1 = resolved panel index */
   activePanelIndex: number;
+  /** True when user taps the subtle thumb-reachable Peek Full Page button */
+  peekFullPage: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -40,7 +42,7 @@ interface SpotlightLayerState {
   box: Box2D;
 }
 
-interface OutgoingPageSnapshot {
+interface FrozenSnapshot {
   key: string;
   src: string;
   w: number;
@@ -49,10 +51,12 @@ interface OutgoingPageSnapshot {
   spotlightBox: Box2D | null;
   dimOpacity: number;
   borderColor: string;
+  fadeMs: number;
 }
 
 const MANUAL_ZOOM_FACTOR = 1.8;
-const PAGE_CROSSFADE_MS = 340;
+const PAGE_CROSSFADE_MS = 280;
+const FAST_SNAP_MS = 180;
 const CURTAIN_BLEED_PX = 3000;
 
 const SpotlightCurtains: React.FC<{
@@ -80,11 +84,10 @@ const SpotlightCurtains: React.FC<{
           transitionMs > 0
             ? `opacity ${transitionMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
             : 'none',
-        willChange: 'opacity',
+        willChange: transitionMs > 0 ? 'opacity' : 'auto',
       }}
       className="absolute inset-0 z-10 pointer-events-none"
     >
-      {/* Top curtain */}
       <div
         style={{
           position: 'absolute',
@@ -95,7 +98,6 @@ const SpotlightCurtains: React.FC<{
           backgroundColor: dimBg,
         }}
       />
-      {/* Bottom curtain */}
       <div
         style={{
           position: 'absolute',
@@ -106,7 +108,6 @@ const SpotlightCurtains: React.FC<{
           backgroundColor: dimBg,
         }}
       />
-      {/* Left curtain */}
       <div
         style={{
           position: 'absolute',
@@ -117,7 +118,6 @@ const SpotlightCurtains: React.FC<{
           backgroundColor: dimBg,
         }}
       />
-      {/* Right curtain */}
       <div
         style={{
           position: 'absolute',
@@ -128,7 +128,6 @@ const SpotlightCurtains: React.FC<{
           backgroundColor: dimBg,
         }}
       />
-      {/* Crisp panel highlight frame */}
       <div
         style={{
           position: 'absolute',
@@ -147,6 +146,7 @@ const SpotlightCurtains: React.FC<{
 export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   page,
   activePanelIndex,
+  peekFullPage,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -181,8 +181,10 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     return {w: iw, h: ih};
   });
 
-  // Dual-layer page buffer: active displayed page + outgoing page kept visible until incoming decodes & crossfades
+  // Active displayed page layer (never mutates until incoming page finishes img.decode())
+  const layerSeqRef = useRef<number>(1);
   const [displayedPage, setDisplayedPage] = useState<{
+    layerKey: string;
     page: ComicPage;
     src: string;
     w: number;
@@ -191,6 +193,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   }>(() => {
     const cached = getCachedGpuPageAsset(page.dataUrl);
     return {
+      layerKey: `p${page.index}_1`,
       page,
       src: cached?.url || page.dataUrl,
       w: cached?.width || page.width || 1200,
@@ -199,20 +202,22 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     };
   });
 
-  const [outgoingLayer, setOutgoingLayer] =
-    useState<OutgoingPageSnapshot | null>(null);
-  const [incomingOpacity, setIncomingOpacity] = useState<number>(1);
-  const [disableCameraTransitionOnce, setDisableCameraTransitionOnce] =
-    useState<boolean>(false);
-
+  // Immutable outgoing snapshot for zero-glitch page crossfade AND Soft Dissolve panel crossfade
+  const [outgoingLayer, setOutgoingLayer] = useState<FrozenSnapshot | null>(
+    null
+  );
+  const [crossfadeActive, setCrossfadeActive] = useState<boolean>(true);
   const crossfadeCleanupTimerRef = useRef<number | null>(null);
-  const latestSnapshotRef = useRef<OutgoingPageSnapshot | null>(null);
+  const crossfadeRaf1Ref = useRef<number | null>(null);
+  const crossfadeRaf2Ref = useRef<number | null>(null);
+
+  const latestSnapshotRef = useRef<FrozenSnapshot | null>(null);
   const lastDisplayedPageIndexRef = useRef<number>(page.index);
   const lastDisplayedPanelKeyRef = useRef<string>(
-    `${page.index}:${activePanelIndex}`
+    `${page.index}:${activePanelIndex}:${peekFullPage ? 1 : 0}`
   );
 
-  // Dual-layer pure-GPU spotlight opacity crossfade state
+  // Dual-layer pure-GPU spotlight opacity crossfade (used ONLY in Cinema Glide & Page Context)
   const spotlightSeqRef = useRef<number>(1);
   const [incomingSpotlight, setIncomingSpotlight] =
     useState<SpotlightLayerState | null>(null);
@@ -220,8 +225,10 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     useState<SpotlightLayerState | null>(null);
   const [spotlightFadeActive, setSpotlightFadeActive] = useState<boolean>(true);
   const spotlightCleanupTimerRef = useRef<number | null>(null);
+  const spotlightRaf1Ref = useRef<number | null>(null);
+  const spotlightRaf2Ref = useRef<number | null>(null);
 
-  // Optional on-demand 1.8x manual zoom (double-tap or pinch)
+  // Optional on-demand 1.8x manual zoom
   const [manualZoom, setManualZoom] = useState<{
     focusNatX: number;
     focusNatY: number;
@@ -230,12 +237,15 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
 
   const effectiveDurationMs =
     transitionStyle === 'fast_snap'
-      ? 230
+      ? FAST_SNAP_MS
       : TRANSITION_SPEED_MS[transitionSpeed] || 460;
 
   const effectiveDimOpacity =
     transitionStyle === 'page_context'
-      ? Math.min(0.32, Math.max(0.16, (panelSizeSettings.spotlightDimOpacity / 100) * 0.42))
+      ? Math.min(
+          0.32,
+          Math.max(0.16, (panelSizeSettings.spotlightDimOpacity / 100) * 0.42)
+        )
       : panelSizeSettings.spotlightDimOpacity / 100;
 
   const effectiveBorderColor =
@@ -243,11 +253,40 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       ? 'rgba(251, 191, 36, 0.34)'
       : 'rgba(251, 191, 36, 0.48)';
 
-  // Reset manual zoom on page or panel change
+  const cancelAllCrossfadeTimers = () => {
+    if (crossfadeCleanupTimerRef.current !== null) {
+      window.clearTimeout(crossfadeCleanupTimerRef.current);
+      crossfadeCleanupTimerRef.current = null;
+    }
+    if (crossfadeRaf1Ref.current !== null) {
+      cancelAnimationFrame(crossfadeRaf1Ref.current);
+      crossfadeRaf1Ref.current = null;
+    }
+    if (crossfadeRaf2Ref.current !== null) {
+      cancelAnimationFrame(crossfadeRaf2Ref.current);
+      crossfadeRaf2Ref.current = null;
+    }
+  };
+
+  const cancelAllSpotlightTimers = () => {
+    if (spotlightCleanupTimerRef.current !== null) {
+      window.clearTimeout(spotlightCleanupTimerRef.current);
+      spotlightCleanupTimerRef.current = null;
+    }
+    if (spotlightRaf1Ref.current !== null) {
+      cancelAnimationFrame(spotlightRaf1Ref.current);
+      spotlightRaf1Ref.current = null;
+    }
+    if (spotlightRaf2Ref.current !== null) {
+      cancelAnimationFrame(spotlightRaf2Ref.current);
+      spotlightRaf2Ref.current = null;
+    }
+  };
+
   useEffect(() => {
     setManualZoom(null);
     setIsDraggingZoom(false);
-  }, [page.index, activePanelIndex]);
+  }, [page.index, activePanelIndex, peekFullPage]);
 
   useEffect(() => {
     const updateSize = () => {
@@ -271,37 +310,40 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       if (singleTapTimerRef.current !== null) {
         window.clearTimeout(singleTapTimerRef.current);
       }
-      if (crossfadeCleanupTimerRef.current !== null) {
-        window.clearTimeout(crossfadeCleanupTimerRef.current);
-      }
-      if (spotlightCleanupTimerRef.current !== null) {
-        window.clearTimeout(spotlightCleanupTimerRef.current);
-      }
+      cancelAllCrossfadeTimers();
+      cancelAllSpotlightTimers();
     };
   }, []);
 
-  // Dual-layer zero-flash page buffer AND Soft Dissolve same-page crossfade
+  // Dual-layer zero-flash page buffer (frozen outgoing snapshot + decoded incoming) AND Soft Dissolve same-page crossfade
   useEffect(() => {
     let cancelled = false;
     const isPageChange = page.index !== lastDisplayedPageIndexRef.current;
-    const panelKey = `${page.index}:${activePanelIndex}`;
+    const panelKey = `${page.index}:${activePanelIndex}:${peekFullPage ? 1 : 0}`;
     const isPanelChange = panelKey !== lastDisplayedPanelKeyRef.current;
 
-    const triggerCrossfade = (
+    const launchDualCrossfade = (
       nextSrc: string,
       nextW: number,
       nextH: number,
       fadeMs: number
     ) => {
-      if (crossfadeCleanupTimerRef.current !== null) {
-        window.clearTimeout(crossfadeCleanupTimerRef.current);
-      }
+      cancelAllCrossfadeTimers();
+      cancelAllSpotlightTimers();
+      setOutgoingSpotlight(null);
+
+      // Freeze exact outgoing visual snapshot so old page NEVER receives the new transform!
       if (latestSnapshotRef.current) {
-        setOutgoingLayer({...latestSnapshotRef.current});
+        setOutgoingLayer({
+          ...latestSnapshotRef.current,
+          fadeMs,
+        });
       }
-      setDisableCameraTransitionOnce(true);
-      setIncomingOpacity(0);
+
+      const nextLayerKey = `p${page.index}_${++layerSeqRef.current}`;
+      setCrossfadeActive(false);
       setDisplayedPage({
+        layerKey: nextLayerKey,
         page,
         src: nextSrc,
         w: nextW,
@@ -311,12 +353,12 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       lastDisplayedPageIndexRef.current = page.index;
       lastDisplayedPanelKeyRef.current = panelKey;
 
-      requestAnimationFrame(() => {
+      // Double rAF guarantees the incoming DOM node mounts at opacity: 0 before starting the pure-opacity crossfade
+      crossfadeRaf1Ref.current = requestAnimationFrame(() => {
         if (cancelled) return;
-        requestAnimationFrame(() => {
+        crossfadeRaf2Ref.current = requestAnimationFrame(() => {
           if (cancelled) return;
-          setIncomingOpacity(1);
-          setDisableCameraTransitionOnce(false);
+          setCrossfadeActive(true);
         });
       });
 
@@ -328,19 +370,29 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     };
 
     if (isPageChange) {
-      // Keep previous page layer visible until incoming page is decoded via img.decode()!
+      // Keep outgoing page cleanly visible at opacity 1 while incoming page decodes via img.decode()!
       const cached = getCachedGpuPageAsset(page.dataUrl);
       if (cached) {
-        triggerCrossfade(cached.url, cached.width, cached.height, PAGE_CROSSFADE_MS);
+        launchDualCrossfade(
+          cached.url,
+          cached.width,
+          cached.height,
+          PAGE_CROSSFADE_MS
+        );
       } else {
         getGpuOptimizedPageAsset(page.dataUrl)
           .then((asset) => {
             if (cancelled) return;
-            triggerCrossfade(asset.url, asset.width, asset.height, PAGE_CROSSFADE_MS);
+            launchDualCrossfade(
+              asset.url,
+              asset.width,
+              asset.height,
+              PAGE_CROSSFADE_MS
+            );
           })
           .catch(() => {
             if (cancelled) return;
-            triggerCrossfade(
+            launchDualCrossfade(
               page.dataUrl,
               page.width || 1200,
               page.height || 1800,
@@ -348,16 +400,26 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
             );
           });
       }
-    } else if (isPanelChange && transitionStyle === 'soft_dissolve') {
-      // Soft Dissolve regime: crossfade cleanly between panel framings without sliding camera
-      triggerCrossfade(
+    } else if (
+      isPanelChange &&
+      transitionStyle === 'soft_dissolve' &&
+      !peekFullPage
+    ) {
+      // Soft Dissolve: mount two stacked copies of the decoded page image and cross-dissolve simultaneously!
+      const dissolveMs = Math.max(360, effectiveDurationMs);
+      launchDualCrossfade(
         displayedPage.src,
         displayedPage.w,
         displayedPage.h,
-        effectiveDurationMs
+        dissolveMs
       );
     } else {
-      // Same page update (e.g., AI analysis finished or normal camera glide panel step)
+      // Same page normal glide / fast snap / peek toggle / AI analysis arrived
+      if (transitionStyle === 'fast_snap') {
+        cancelAllCrossfadeTimers();
+        setOutgoingLayer(null);
+        setCrossfadeActive(true);
+      }
       lastDisplayedPanelKeyRef.current = panelKey;
       setDisplayedPage((prev) => ({
         ...prev,
@@ -370,7 +432,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, activePanelIndex, transitionStyle]);
+  }, [page, activePanelIndex, peekFullPage, transitionStyle]);
 
   const resolvedPanels: ResolvedPanel[] = useMemo(
     () =>
@@ -382,8 +444,13 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     [displayedPage.page.analysis, paddingMode, readingDirection]
   );
 
+  // Step 0 (panelIndex < 0) OR Peek Full Page -> activePanel is undefined -> clean full page with ZERO mask!
   const activePanel: ResolvedPanel | undefined = useMemo(() => {
-    if (displayedPage.panelIndex < 0 || !displayedPage.page.analysis) {
+    if (
+      peekFullPage ||
+      displayedPage.panelIndex < 0 ||
+      !displayedPage.page.analysis
+    ) {
       return undefined;
     }
     const clamped = Math.min(
@@ -391,7 +458,12 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       resolvedPanels.length - 1
     );
     return resolvedPanels[clamped];
-  }, [displayedPage.panelIndex, displayedPage.page.analysis, resolvedPanels]);
+  }, [
+    peekFullPage,
+    displayedPage.panelIndex,
+    displayedPage.page.analysis,
+    resolvedPanels,
+  ]);
 
   const camera = useMemo(
     () =>
@@ -404,9 +476,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         viewportH: viewportMetrics.h,
         pageNaturalW: displayedPage.w,
         pageNaturalH: displayedPage.h,
-        maxPanelHeight: panelSizeSettings.maxPanelHeight,
-        maxPanelWidth: panelSizeSettings.maxPanelWidth,
-        maxZoomFactor: panelSizeSettings.maxZoomFactor,
+        readingScale: panelSizeSettings.readingScale,
       }),
     [
       activePanel,
@@ -414,9 +484,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       viewportMetrics,
       displayedPage.w,
       displayedPage.h,
-      panelSizeSettings.maxPanelHeight,
-      panelSizeSettings.maxPanelWidth,
-      panelSizeSettings.maxZoomFactor,
+      panelSizeSettings.readingScale,
     ]
   );
 
@@ -435,13 +503,13 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   const ty = natH / 2 - activeFocusY;
   const transformStr = `scale(${activeScale.toFixed(4)}) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0px)`;
 
-  const showSpotlight = Boolean(!camera.isFullPage && activePanel);
+  const showSpotlight = Boolean(!camera.isFullPage && activePanel && !peekFullPage);
   const currentSafeBox = showSpotlight && activePanel ? activePanel.safe_box : null;
   const currentSafeBoxKey = currentSafeBox ? currentSafeBox.join(',') : 'none';
 
-  // Keep latest rendered snapshot for zero-flash outgoing page buffer
+  // Keep latest immutable snapshot ready before any page or Soft Dissolve switch
   latestSnapshotRef.current = {
-    key: `${displayedPage.page.index}_${displayedPage.panelIndex}_${spotlightSeqRef.current}`,
+    key: `snap_${displayedPage.layerKey}_${displayedPage.panelIndex}_${currentSafeBoxKey}`,
     src: displayedPage.src,
     w: natW,
     h: natH,
@@ -449,14 +517,14 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     spotlightBox: currentSafeBox,
     dimOpacity: effectiveDimOpacity,
     borderColor: effectiveBorderColor,
+    fadeMs: PAGE_CROSSFADE_MS,
   };
 
-  // Dual-layer pure-GPU spotlight opacity crossfade (zero harsh jump-cut, zero geometry transition!)
+  // Spotlight mask sync:
+  // - Cinema Glide & Page Context: dual-layer pure-GPU opacity crossfade
+  // - Fast Snap & Soft Dissolve: single clean spotlight layer with ZERO overlapping timers!
   useEffect(() => {
-    if (spotlightCleanupTimerRef.current !== null) {
-      window.clearTimeout(spotlightCleanupTimerRef.current);
-      spotlightCleanupTimerRef.current = null;
-    }
+    cancelAllSpotlightTimers();
 
     if (!currentSafeBox) {
       setOutgoingSpotlight(null);
@@ -465,10 +533,10 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       return;
     }
 
-    const useCrossfade =
+    const useDualSpotlightFade =
       transitionStyle === 'cinema_glide' || transitionStyle === 'page_context';
 
-    if (!useCrossfade || !incomingSpotlight) {
+    if (!useDualSpotlightFade || !incomingSpotlight) {
       setOutgoingSpotlight(null);
       setIncomingSpotlight({
         id: ++spotlightSeqRef.current,
@@ -478,7 +546,6 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       return;
     }
 
-    // Move previous spotlight to outgoing layer and crossfade pure GPU opacity
     setOutgoingSpotlight(incomingSpotlight);
     setIncomingSpotlight({
       id: ++spotlightSeqRef.current,
@@ -486,24 +553,22 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     });
     setSpotlightFadeActive(false);
 
-    let raf2: number | null = null;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
+    spotlightRaf1Ref.current = requestAnimationFrame(() => {
+      spotlightRaf2Ref.current = requestAnimationFrame(() => {
         setSpotlightFadeActive(true);
       });
     });
 
-    const fadeDuration = Math.min(360, effectiveDurationMs);
+    const fadeDuration = Math.min(340, effectiveDurationMs);
     spotlightCleanupTimerRef.current = window.setTimeout(() => {
       setOutgoingSpotlight(null);
-    }, fadeDuration + 40);
+    }, fadeDuration + 30);
 
     return () => {
-      cancelAnimationFrame(raf1);
-      if (raf2 !== null) cancelAnimationFrame(raf2);
+      cancelAllSpotlightTimers();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSafeBoxKey, displayedPage.page.index, transitionStyle]);
+  }, [currentSafeBoxKey, displayedPage.layerKey, transitionStyle]);
 
   const zoomToScreenPoint = (clientX: number, clientY: number) => {
     const rect = stageRef.current?.getBoundingClientRect();
@@ -663,16 +728,15 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
 
   const cameraTransitionCss =
     isDraggingZoom ||
-    disableCameraTransitionOnce ||
-    transitionStyle === 'soft_dissolve'
+    Boolean(outgoingLayer) ||
+    (transitionStyle === 'soft_dissolve' && !peekFullPage)
       ? 'none'
       : transitionStyle === 'fast_snap'
-        ? 'transform 230ms cubic-bezier(0.2, 0.9, 0.25, 1)'
+        ? `transform ${FAST_SNAP_MS}ms cubic-bezier(0.2, 0.9, 0.25, 1)`
         : `transform ${effectiveDurationMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`;
 
-  const pageFadeDurationMs =
-    transitionStyle === 'soft_dissolve' ? effectiveDurationMs : PAGE_CROSSFADE_MS;
-  const spotlightFadeDurationMs = Math.min(360, effectiveDurationMs);
+  const activeFadeMs = outgoingLayer?.fadeMs ?? PAGE_CROSSFADE_MS;
+  const spotlightFadeDurationMs = Math.min(340, effectiveDurationMs);
 
   return (
     <div
@@ -687,9 +751,17 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         ref={stageRef}
         className="w-full h-full flex items-center justify-center overflow-hidden relative"
       >
-        {/* OUTGOING PAGE / DISSOLVE LAYER (stays mounted until incoming finishes crossfade -> ZERO black flash!) */}
+        {/* FROZEN OUTGOING SNAPSHOT LAYER (never receives new page's transform; fades 1 -> 0 simultaneously) */}
         {outgoingLayer && (
-          <div className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0">
+          <div
+            key={outgoingLayer.key}
+            style={{
+              opacity: crossfadeActive ? 0 : 1,
+              transition: `opacity ${activeFadeMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`,
+              willChange: 'opacity',
+            }}
+            className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0"
+          >
             <div
               style={{
                 width: `${outgoingLayer.w}px`,
@@ -699,6 +771,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
                 flexShrink: 0,
                 transform: outgoingLayer.transformStr,
                 transformOrigin: '50% 50%',
+                transition: 'none',
                 backfaceVisibility: 'hidden',
                 WebkitBackfaceVisibility: 'hidden',
                 contain: 'layout style paint',
@@ -733,12 +806,13 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           </div>
         )}
 
-        {/* ACTIVE PAGE LAYER (single GPU-composited transform + smooth opacity crossfade) */}
+        {/* ACTIVE INCOMING LAYER (fresh key on page change / Soft Dissolve -> mounts already at target transform, fades 0 -> 1!) */}
         <div
+          key={displayedPage.layerKey}
           style={{
-            opacity: incomingOpacity,
+            opacity: outgoingLayer ? (crossfadeActive ? 1 : 0) : 1,
             transition: outgoingLayer
-              ? `opacity ${pageFadeDurationMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
+              ? `opacity ${activeFadeMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
               : 'none',
             willChange: outgoingLayer ? 'opacity' : 'auto',
           }}
@@ -785,7 +859,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
               className="block pointer-events-none select-none"
             />
 
-            {/* Dual-layer pure-GPU spotlight opacity crossfade (NO geometry transitions!) */}
+            {/* Spotlight masks: dual opacity crossfade for Cinema Glide / Page Context, single clean layer for Fast Snap / Soft Dissolve */}
             {outgoingSpotlight && (
               <SpotlightCurtains
                 key={`out-${outgoingSpotlight.id}`}
@@ -807,10 +881,10 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
                 natH={natH}
                 dimOpacity={effectiveDimOpacity}
                 borderColor={effectiveBorderColor}
-                opacity={spotlightFadeActive ? 1 : 0}
-                transitionMs={
-                  outgoingSpotlight ? spotlightFadeDurationMs : 0
+                opacity={
+                  outgoingSpotlight ? (spotlightFadeActive ? 1 : 0) : 1
                 }
+                transitionMs={outgoingSpotlight ? spotlightFadeDurationMs : 0}
               />
             )}
           </div>

@@ -156,12 +156,17 @@ export interface Translations {
   tabRegime: string;
   tabMore: string;
   closeSettings: string;
-  presetBook: string;
-  presetComfort: string;
+  presetCompact: string;
+  presetBalanced: string;
   presetLarge: string;
-  sliderMaxHeight: string;
-  sliderMaxZoom: string;
+  sliderReadingScale: string;
   sliderSpotlightDim: string;
+  thumbButtonLabel: string;
+  thumbRight: string;
+  thumbLeft: string;
+  thumbOff: string;
+  peekFullPageTooltip: string;
+  peekReturnTooltip: string;
   paddingLabel: string;
   paddingNormal: string;
   paddingExtra: string;
@@ -301,7 +306,7 @@ const EN: Translations = {
   twoPageSpreadHint: 'Show two pages side by side on wide landscape screens',
 
   pageOnlyBadge: (page, total) => `Page ${page}/${total}`,
-  pageFullBadge: (page, total) => `Page ${page}/${total} • Full`,
+  pageFullBadge: (page, total) => `Page ${page}/${total} • Full Page`,
   pagePanelBadge: (page, total, panel, totalPanels) =>
     `Page ${page}/${total} • Panel ${panel}/${totalPanels}`,
   compactPagePanelBadge: (page, panel, totalPanels) =>
@@ -332,12 +337,17 @@ const EN: Translations = {
   tabRegime: 'Mode',
   tabMore: 'More',
   closeSettings: 'Close settings',
-  presetBook: 'Book',
-  presetComfort: 'Comfort',
+  presetCompact: 'Compact',
+  presetBalanced: 'Balanced',
   presetLarge: 'Large',
-  sliderMaxHeight: 'Max panel height',
-  sliderMaxZoom: 'Max small-panel zoom',
+  sliderReadingScale: 'Reading Scale (Text Size)',
   sliderSpotlightDim: 'Background dim',
+  thumbButtonLabel: 'Thumb Peek:',
+  thumbRight: 'Right',
+  thumbLeft: 'Left',
+  thumbOff: 'Off',
+  peekFullPageTooltip: 'Peek full page',
+  peekReturnTooltip: 'Return to panel',
   paddingLabel: 'Frame margin:',
   paddingNormal: 'Normal',
   paddingExtra: '+Extra',
@@ -508,12 +518,17 @@ const RU: Translations = {
   tabRegime: 'Режим',
   tabMore: 'Ещё',
   closeSettings: 'Закрыть настройки',
-  presetBook: 'Книжный',
-  presetComfort: 'Комфорт',
+  presetCompact: 'Компакт',
+  presetBalanced: 'Баланс',
   presetLarge: 'Крупно',
-  sliderMaxHeight: 'Макс. высота кадра',
-  sliderMaxZoom: 'Макс. зум мелких кадров',
+  sliderReadingScale: 'Масштаб чтения (размер текста)',
   sliderSpotlightDim: 'Затемнение фона',
+  thumbButtonLabel: 'Кнопка «Вся стр.»:',
+  thumbRight: 'Справа',
+  thumbLeft: 'Слева',
+  thumbOff: 'Выкл',
+  peekFullPageTooltip: 'Показать всю страницу',
+  peekReturnTooltip: 'Вернуться к кадру',
   paddingLabel: 'Запас рамки:',
   paddingNormal: 'Обычный',
   paddingExtra: '+Запас',

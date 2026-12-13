@@ -2,18 +2,19 @@ import type {
   CinemaTransitionStyle,
   ReadingMode,
   ResolvedPanel,
+  ThumbButtonSide,
   TransitionSpeed,
 } from '../types/comic';
 
-export type PanelSizePresetId = 'book' | 'comfort' | 'large';
+export type PanelSizePresetId = 'compact' | 'balanced' | 'large';
 
 export interface PanelSizeSettings {
-  /** Max % of screen HEIGHT any panel can take (40..88, default 58) */
-  maxPanelHeight: number;
-  /** Max % of screen WIDTH for zoomed narrow/medium panels (55..96, default 82) */
-  maxPanelWidth: number;
-  /** Safety zoom ceiling for small/narrow panels relative to basePageScale (1.30..2.40, default 1.85) */
-  maxZoomFactor: number;
+  /**
+   * Unified Height-Anchored Constant-Letter-Size scale (70..190%, default 125%).
+   * Anchored strictly to pageNaturalHeight so single pages AND 2-page double spreads
+   * render comic lettering at the exact same physical millimeter height everywhere.
+   */
+  readingScale: number;
   /** Opacity percentage (0..95, default 78) of the dark cinema mask around the active panel */
   spotlightDimOpacity: number;
 }
@@ -23,16 +24,16 @@ export interface ReaderRegimeSettings {
   transitionStyle: CinemaTransitionStyle;
   transitionSpeed: TransitionSpeed;
   fullPageSpread: boolean;
+  showFullPageFirst: boolean;
+  thumbButtonSide: ThumbButtonSide;
 }
 
 export const PANEL_SIZE_SETTINGS_STORAGE_KEY =
-  'comix_ai_panel_size_settings_v3';
-export const READER_REGIME_STORAGE_KEY = 'comix_ai_reader_regime_v1';
+  'comix_ai_panel_size_settings_v4';
+export const READER_REGIME_STORAGE_KEY = 'comix_ai_reader_regime_v2';
 
 export const DEFAULT_PANEL_SIZE_SETTINGS: PanelSizeSettings = {
-  maxPanelHeight: 58,
-  maxPanelWidth: 82,
-  maxZoomFactor: 1.85,
+  readingScale: 125,
   spotlightDimOpacity: 78,
 };
 
@@ -44,27 +45,11 @@ export const TRANSITION_SPEED_MS: Record<TransitionSpeed, number> = {
 
 export const PANEL_SIZE_PRESETS: Record<
   PanelSizePresetId,
-  {
-    maxPanelHeight: number;
-    maxPanelWidth: number;
-    maxZoomFactor: number;
-  }
+  {readingScale: number}
 > = {
-  book: {
-    maxPanelHeight: 50,
-    maxPanelWidth: 76,
-    maxZoomFactor: 1.6,
-  },
-  comfort: {
-    maxPanelHeight: 58,
-    maxPanelWidth: 82,
-    maxZoomFactor: 1.85,
-  },
-  large: {
-    maxPanelHeight: 74,
-    maxPanelWidth: 90,
-    maxZoomFactor: 2.15,
-  },
+  compact: {readingScale: 105},
+  balanced: {readingScale: 125},
+  large: {readingScale: 155},
 };
 
 function clampNum(val: number, min: number, max: number): number {
@@ -76,28 +61,13 @@ export function sanitizePanelSizeSettings(
   raw: Partial<PanelSizeSettings>
 ): PanelSizeSettings {
   return {
-    maxPanelHeight: Math.round(
+    readingScale: Math.round(
       clampNum(
-        raw.maxPanelHeight ?? DEFAULT_PANEL_SIZE_SETTINGS.maxPanelHeight,
-        40,
-        88
+        raw.readingScale ?? DEFAULT_PANEL_SIZE_SETTINGS.readingScale,
+        70,
+        190
       )
     ),
-    maxPanelWidth: Math.round(
-      clampNum(
-        raw.maxPanelWidth ?? DEFAULT_PANEL_SIZE_SETTINGS.maxPanelWidth,
-        55,
-        96
-      )
-    ),
-    maxZoomFactor:
-      Math.round(
-        clampNum(
-          raw.maxZoomFactor ?? DEFAULT_PANEL_SIZE_SETTINGS.maxZoomFactor,
-          1.3,
-          2.4
-        ) * 100
-      ) / 100,
     spotlightDimOpacity: Math.round(
       clampNum(
         raw.spotlightDimOpacity ??
@@ -147,18 +117,16 @@ const VALID_TRANSITIONS = new Set<CinemaTransitionStyle>([
   'fast_snap',
 ]);
 const VALID_SPEEDS = new Set<TransitionSpeed>(['calm', 'smooth', 'fast']);
-
-export function getDefaultReadingModeForViewport(): ReadingMode {
-  if (typeof window === 'undefined') return 'cinema_zoom';
-  return 'cinema_zoom';
-}
+const VALID_THUMB_SIDES = new Set<ThumbButtonSide>(['right', 'left', 'off']);
 
 export function loadSavedReaderRegime(): ReaderRegimeSettings {
   const fallback: ReaderRegimeSettings = {
-    readingMode: getDefaultReadingModeForViewport(),
+    readingMode: 'cinema_zoom',
     transitionStyle: 'cinema_glide',
     transitionSpeed: 'smooth',
     fullPageSpread: false,
+    showFullPageFirst: true,
+    thumbButtonSide: 'right',
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -179,6 +147,14 @@ export function loadSavedReaderRegime(): ReaderRegimeSettings {
           ? parsed.transitionSpeed
           : fallback.transitionSpeed,
       fullPageSpread: Boolean(parsed.fullPageSpread),
+      showFullPageFirst:
+        parsed.showFullPageFirst !== undefined
+          ? Boolean(parsed.showFullPageFirst)
+          : fallback.showFullPageFirst,
+      thumbButtonSide:
+        parsed.thumbButtonSide && VALID_THUMB_SIDES.has(parsed.thumbButtonSide)
+          ? parsed.thumbButtonSide
+          : fallback.thumbButtonSide,
     };
   } catch {
     return fallback;
@@ -201,15 +177,9 @@ export function getActivePresetId(
   settings: PanelSizeSettings
 ): PanelSizePresetId | null {
   for (const [id, preset] of Object.entries(PANEL_SIZE_PRESETS) as Array<
-    [
-      PanelSizePresetId,
-      {maxPanelHeight: number; maxPanelWidth: number; maxZoomFactor: number},
-    ]
+    [PanelSizePresetId, {readingScale: number}]
   >) {
-    if (
-      settings.maxPanelHeight === preset.maxPanelHeight &&
-      Math.abs(settings.maxZoomFactor - preset.maxZoomFactor) < 0.02
-    ) {
+    if (settings.readingScale === preset.readingScale) {
       return id;
     }
   }
@@ -223,8 +193,6 @@ export interface WholePanelCameraResult {
   centerY: number;
   /** Final scale applied directly to natural-resolution comic page */
   scale: number;
-  /** Base portrait-fit page scale: Math.min(viewportW, viewportH) / pageNaturalWidth */
-  basePageScale: number;
   /** Effective rendered CSS width of the full comic page */
   renderedPageW: number;
   /** Effective rendered CSS height of the full comic page */
@@ -246,17 +214,18 @@ export interface ComputeWholePanelCameraParams {
   viewportH: number;
   pageNaturalW: number;
   pageNaturalH: number;
-  maxPanelHeight: number;
-  maxPanelWidth: number;
-  maxZoomFactor: number;
+  readingScale: number;
 }
 
 /**
- * Smart Visual-Balance Panel Sizing Engine:
- * - Large tall panels are cleanly stopped by maxPanelHeight (default 58% portrait / scaled in landscape) -> calm book size, never giant full-screen.
- * - Narrow/small panels are allowed up to maxZoomFactor (1.85x) until reaching maxPanelHeight -> crisp and comfortable, never tiny postage stamps.
- * - Wide full-width panels (>= 72% page width) cleanly fill up to 96% width.
- * - Textless action panels stay slightly calmer automatically (0.90x balanced fit / 1.45x basePageScale cap).
+ * Physics-Accurate Height-Anchored Constant-Letter-Size Engine:
+ * - Anchors scale strictly to `pageNaturalHeight` (which is identical across single pages
+ *   AND 2-page double spreads, keeping comic lettering at the exact same physical millimeter height).
+ * - `referenceLongSide = Math.max(viewportW, viewportH)`
+ * - `targetPageHeightPx = referenceLongSide * (readingScale / 100)`
+ * - `idealScale = targetPageHeightPx / pageNaturalHeight`
+ * - `fitViewportScale = Math.min((stageW * 0.94) / panelW, (stageH * 0.92) / panelH)`
+ * - `finalScale = Math.min(idealScale, fitViewportScale)`
  */
 export function computeWholePanelCamera(
   params: ComputeWholePanelCameraParams
@@ -270,9 +239,7 @@ export function computeWholePanelCamera(
     viewportH,
     pageNaturalW,
     pageNaturalH,
-    maxPanelHeight,
-    maxPanelWidth,
-    maxZoomFactor,
+    readingScale,
   } = params;
 
   const safeStageW = Math.max(220, stageW);
@@ -281,9 +248,6 @@ export function computeWholePanelCamera(
   const vpH = Math.max(220, viewportH || safeStageH);
   const pageNaturalWidth = Math.max(100, pageNaturalW);
   const pageNaturalHeight = Math.max(100, pageNaturalH);
-
-  const shortSide = Math.min(vpW, vpH);
-  const basePageScale = shortSide / pageNaturalWidth;
 
   const naturalPageFit = Math.min(
     (safeStageW * 0.96) / pageNaturalWidth,
@@ -298,7 +262,6 @@ export function computeWholePanelCamera(
       centerX: 500,
       centerY: 500,
       scale: naturalPageFit,
-      basePageScale,
       renderedPageW: pageNaturalWidth * naturalPageFit,
       renderedPageH: pageNaturalHeight * naturalPageFit,
       renderedPanelW: pageNaturalWidth * naturalPageFit,
@@ -313,42 +276,22 @@ export function computeWholePanelCamera(
   const panelW = (panelNormW / 1000) * pageNaturalWidth;
   const panelH = (panelNormH / 1000) * pageNaturalHeight;
 
-  const fitFullViewport = Math.min(
-    (safeStageW * 0.96) / panelW,
-    (safeStageH * 0.94) / panelH
+  const referenceLongSide = Math.max(vpW, vpH);
+  const targetPageHeightPx =
+    referenceLongSide * (clampNum(readingScale, 70, 190) / 100);
+  const idealScale = targetPageHeightPx / pageNaturalHeight;
+
+  const fitViewportScale = Math.min(
+    (safeStageW * 0.94) / panelW,
+    (safeStageH * 0.92) / panelH
   );
 
-  const clampedMaxW = clampNum(maxPanelWidth, 55, 96);
-  const clampedMaxH = clampNum(maxPanelHeight, 40, 88);
-  const isLandscapeStage = safeStageW > safeStageH * 1.08;
-  const effectiveMaxHeightPct = isLandscapeStage
-    ? clampNum(Math.round(clampedMaxH * (80 / 58)), 52, 92)
-    : clampedMaxH;
-
-  const isWidePanel = panelW / pageNaturalWidth >= 0.72;
-  const targetMaxW = isWidePanel
-    ? safeStageW * 0.96
-    : safeStageW * (clampedMaxW / 100);
-  const targetMaxH = safeStageH * (effectiveMaxHeightPct / 100);
-
-  const fitBalanced = Math.min(targetMaxW / panelW, targetMaxH / panelH);
-  const capMicroZoom = basePageScale * clampNum(maxZoomFactor, 1.3, 2.4);
-
-  const isTextless = !panel.text_boxes || panel.text_boxes.length === 0;
-  const balancedScale = isTextless
-    ? Math.min(fitBalanced * 0.9, basePageScale * 1.45)
-    : Math.min(fitBalanced, capMicroZoom);
-
-  const finalScale = Math.min(
-    fitFullViewport,
-    Math.max(naturalPageFit, balancedScale)
-  );
+  const finalScale = Math.min(idealScale, fitViewportScale);
 
   return {
     centerX: (xmin + xmax) / 2,
     centerY: (ymin + ymax) / 2,
     scale: finalScale,
-    basePageScale,
     renderedPageW: pageNaturalWidth * finalScale,
     renderedPageH: pageNaturalHeight * finalScale,
     renderedPanelW: panelW * finalScale,

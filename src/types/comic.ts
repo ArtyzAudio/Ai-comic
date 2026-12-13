@@ -13,6 +13,7 @@ export type CinemaTransitionStyle =
   | 'soft_dissolve'
   | 'fast_snap';
 export type TransitionSpeed = 'calm' | 'smooth' | 'fast';
+export type ThumbButtonSide = 'right' | 'left' | 'off';
 export type ReadingDirection = 'ltr' | 'rtl';
 export type PaddingMode = 'normal' | 'extra';
 

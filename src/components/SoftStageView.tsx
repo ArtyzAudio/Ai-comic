@@ -12,7 +12,7 @@ import {
   type PanelSizeSettings,
 } from '../services/cameraEngine';
 import {
-  getCachedGpuPageAsset,
+  cropPanelFromHighResPage,
   getGpuOptimizedPageAsset,
 } from '../services/panelCropper';
 import {ZoomOut} from 'lucide-react';
@@ -20,6 +20,7 @@ import {ZoomOut} from 'lucide-react';
 interface SoftStageViewProps {
   page: ComicPage;
   activePanelIndex: number;
+  peekFullPage: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -29,69 +30,27 @@ interface SoftStageViewProps {
   onToggleHud: () => void;
 }
 
-interface PanelStageLayer {
-  key: string;
-  src: string;
-  box: Box2D;
+interface SlideVisual {
+  slideKey: string;
+  url: string;
   renderW: number;
   renderH: number;
 }
 
 const SOFT_STAGE_DISSOLVE_MS = 360;
 
-const CroppedPanelCard: React.FC<{
-  layer: PanelStageLayer;
-  zoomed: boolean;
-}> = ({layer, zoomed}) => {
-  const [ymin, xmin, ymax, xmax] = layer.box;
-  const normW = Math.max(0.02, (xmax - xmin) / 1000);
-  const normH = Math.max(0.02, (ymax - ymin) / 1000);
-  const imgW = layer.renderW / normW;
-  const imgH = layer.renderH / normH;
-  const offsetX = (xmin / 1000) * imgW;
-  const offsetY = (ymin / 1000) * imgH;
-
-  return (
-    <div
-      style={{
-        width: `${layer.renderW.toFixed(1)}px`,
-        height: `${layer.renderH.toFixed(1)}px`,
-        transform: zoomed
-          ? 'translate3d(0, 0, 0) scale(1.65)'
-          : 'translate3d(0, 0, 0) scale(1)',
-        transition: 'transform 260ms cubic-bezier(0.25, 0.85, 0.35, 1)',
-        willChange: 'transform',
-        contain: 'layout style paint',
-      }}
-      className="relative overflow-hidden rounded-xl bg-[#101015] border border-white/[0.08] shadow-[0_24px_70px_rgba(0,0,0,0.85)]"
-    >
-      <img
-        src={layer.src}
-        alt=""
-        decoding="async"
-        referrerPolicy="no-referrer"
-        style={{
-          width: `${imgW.toFixed(1)}px`,
-          height: `${imgH.toFixed(1)}px`,
-          maxWidth: 'none',
-          maxHeight: 'none',
-          transform: `translate3d(${(-offsetX).toFixed(1)}px, ${(-offsetY).toFixed(1)}px, 0px)`,
-        }}
-        className="block pointer-events-none select-none"
-      />
-    </div>
-  );
-};
-
 /**
  * Soft Stage Mode:
  * Displays ONLY the active cropped panel cleanly centered on a dark stage
- * (respecting maxPanelHeight & maxZoomFactor) with a buttery 360ms opacity
- * cross-dissolve between panels — zero camera whip-panning, zero black flash!
+ * (using Height-Anchored Constant-Letter-Size `readingScale`) with two persistent
+ * stacked <img> layers (`backSlide` at opacity 1, `frontSlide` fading 0 -> 1 over 360ms
+ * ONLY after img.decode() completes) + background next-panel pre-cropping.
+ * Strictly ZERO black frames between panels or pages!
  */
 export const SoftStageView: React.FC<SoftStageViewProps> = ({
   page,
   activePanelIndex,
+  peekFullPage,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -103,8 +62,13 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const lastTapRef = useRef<{time: number; x: number; y: number} | null>(null);
   const singleTapTimerRef = useRef<number | null>(null);
-  const touchStartRef = useRef<{x: number; y: number; time: number} | null>(null);
-  const dissolveCleanupRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{x: number; y: number; time: number} | null>(
+    null
+  );
+  const promoteTimerRef = useRef<number | null>(null);
+  const raf1Ref = useRef<number | null>(null);
+  const raf2Ref = useRef<number | null>(null);
+  const slideSeqRef = useRef<number>(1);
 
   const [viewportMetrics, setViewportMetrics] = useState<{w: number; h: number}>(
     () => ({
@@ -113,35 +77,24 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
     })
   );
 
-  const [resolvedPage, setResolvedPage] = useState<{
-    page: ComicPage;
-    src: string;
-    w: number;
-    h: number;
-    panelIndex: number;
-  }>(() => {
-    const cached = getCachedGpuPageAsset(page.dataUrl);
-    return {
-      page,
-      src: cached?.url || page.dataUrl,
-      w: cached?.width || page.width || 1200,
-      h: cached?.height || page.height || 1800,
-      panelIndex: activePanelIndex,
-    };
-  });
-
-  const [outgoingLayer, setOutgoingLayer] = useState<PanelStageLayer | null>(
-    null
+  const [pageNaturalSize, setPageNaturalSize] = useState<{w: number; h: number}>(
+    () => ({
+      w: page.width || 1200,
+      h: page.height || 1800,
+    })
   );
-  const [incomingOpacity, setIncomingOpacity] = useState<number>(1);
+
+  const [backSlide, setBackSlide] = useState<SlideVisual | null>(null);
+  const [frontSlide, setFrontSlide] = useState<SlideVisual | null>(null);
+  const [frontVisible, setFrontVisible] = useState<boolean>(false);
   const [isZoomed, setIsZoomed] = useState(false);
 
-  const latestLayerRef = useRef<PanelStageLayer | null>(null);
-  const lastKeyRef = useRef<string>(`${page.index}:${activePanelIndex}`);
+  const backSlideRef = useRef<SlideVisual | null>(null);
+  backSlideRef.current = backSlide;
 
   useEffect(() => {
     setIsZoomed(false);
-  }, [page.index, activePanelIndex]);
+  }, [page.index, activePanelIndex, peekFullPage]);
 
   useEffect(() => {
     const updateSize = () => {
@@ -161,135 +114,177 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
     };
   }, []);
 
+  const clearTimers = () => {
+    if (promoteTimerRef.current !== null) {
+      window.clearTimeout(promoteTimerRef.current);
+      promoteTimerRef.current = null;
+    }
+    if (raf1Ref.current !== null) {
+      cancelAnimationFrame(raf1Ref.current);
+      raf1Ref.current = null;
+    }
+    if (raf2Ref.current !== null) {
+      cancelAnimationFrame(raf2Ref.current);
+      raf2Ref.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (singleTapTimerRef.current !== null) {
         window.clearTimeout(singleTapTimerRef.current);
       }
-      if (dissolveCleanupRef.current !== null) {
-        window.clearTimeout(dissolveCleanupRef.current);
-      }
+      clearTimers();
     };
   }, []);
 
-  // Wait for incoming page decode before cross-dissolving -> zero black flash
+  const resolvedPanels: ResolvedPanel[] = useMemo(
+    () => resolveTextSafePanels(page.analysis, paddingMode, readingDirection),
+    [page.analysis, paddingMode, readingDirection]
+  );
+
+  const safePanelIndex = Math.max(
+    0,
+    Math.min(activePanelIndex, Math.max(0, resolvedPanels.length - 1))
+  );
+  const activePanel: ResolvedPanel | undefined =
+    peekFullPage || activePanelIndex < 0 || !page.analysis
+      ? undefined
+      : resolvedPanels[safePanelIndex];
+
+  const activeBox: Box2D = activePanel
+    ? activePanel.safe_box
+    : [0, 0, 1000, 1000];
+  const activeBoxKey = activeBox.join('_');
+
+  const computeRenderSize = (natW: number, natH: number) => {
+    const cam = computeWholePanelCamera({
+      panel: activePanel,
+      totalPanelsOnPage: resolvedPanels.length,
+      stageW: viewportMetrics.w,
+      stageH: viewportMetrics.h,
+      viewportW: viewportMetrics.w,
+      viewportH: viewportMetrics.h,
+      pageNaturalW: natW,
+      pageNaturalH: natH,
+      readingScale: panelSizeSettings.readingScale,
+    });
+    return {
+      renderW: Math.max(80, cam.renderedPanelW),
+      renderH: Math.max(80, cam.renderedPanelH),
+    };
+  };
+
+  // Pre-crop & decode active panel, then smoothly cross-dissolve frontSlide over persistent backSlide
   useEffect(() => {
     let cancelled = false;
-    const nextKey = `${page.index}:${activePanelIndex}`;
-    const isTransition = nextKey !== lastKeyRef.current;
 
-    const commit = (src: string, w: number, h: number) => {
-      if (isTransition) {
-        if (dissolveCleanupRef.current !== null) {
-          window.clearTimeout(dissolveCleanupRef.current);
-        }
-        if (latestLayerRef.current) {
-          setOutgoingLayer({...latestLayerRef.current});
-        }
-        setIncomingOpacity(0);
-        setResolvedPage({page, src, w, h, panelIndex: activePanelIndex});
-        lastKeyRef.current = nextKey;
+    const loadTargetSlide = async () => {
+      let natW = page.width || pageNaturalSize.w;
+      let natH = page.height || pageNaturalSize.h;
 
-        requestAnimationFrame(() => {
-          if (cancelled) return;
-          requestAnimationFrame(() => {
-            if (cancelled) return;
-            setIncomingOpacity(1);
-          });
-        });
+      let url: string;
+      const isFull =
+        activeBox[0] <= 2 &&
+        activeBox[1] <= 2 &&
+        activeBox[2] >= 998 &&
+        activeBox[3] >= 998;
 
-        dissolveCleanupRef.current = window.setTimeout(() => {
-          if (!cancelled) setOutgoingLayer(null);
-        }, SOFT_STAGE_DISSOLVE_MS + 40);
+      if (isFull) {
+        const asset = await getGpuOptimizedPageAsset(page.dataUrl);
+        url = asset.url;
+        natW = asset.width;
+        natH = asset.height;
       } else {
-        setResolvedPage({page, src, w, h, panelIndex: activePanelIndex});
+        const cropped = await cropPanelFromHighResPage(page.dataUrl, activeBox);
+        url = cropped.url;
+        const normW = Math.max(0.02, (activeBox[3] - activeBox[1]) / 1000);
+        const normH = Math.max(0.02, (activeBox[2] - activeBox[0]) / 1000);
+        if (cropped.width > 30 && cropped.height > 30) {
+          natW = Math.round(cropped.width / normW);
+          natH = Math.round(cropped.height / normH);
+        }
       }
+
+      if (cancelled) return;
+
+      setPageNaturalSize((prev) =>
+        Math.abs(prev.w - natW) > 6 || Math.abs(prev.h - natH) > 6
+          ? {w: natW, h: natH}
+          : prev
+      );
+
+      const {renderW, renderH} = computeRenderSize(natW, natH);
+      const nextSlide: SlideVisual = {
+        slideKey: `s_${page.index}_${activeBoxKey}_${++slideSeqRef.current}`,
+        url,
+        renderW,
+        renderH,
+      };
+
+      // If this is the very first slide ever shown, mount directly into backSlide
+      if (!backSlideRef.current) {
+        setBackSlide(nextSlide);
+        setFrontSlide(null);
+        setFrontVisible(false);
+        return;
+      }
+
+      // If same URL (e.g. user dragged Reading Scale slider live), resize backSlide immediately with zero flicker
+      if (backSlideRef.current.url === url && !frontSlide) {
+        setBackSlide((prev) =>
+          prev ? {...prev, renderW, renderH} : nextSlide
+        );
+        return;
+      }
+
+      clearTimers();
+      setFrontVisible(false);
+      setFrontSlide(nextSlide);
+
+      raf1Ref.current = requestAnimationFrame(() => {
+        if (cancelled) return;
+        raf2Ref.current = requestAnimationFrame(() => {
+          if (cancelled) return;
+          setFrontVisible(true);
+        });
+      });
+
+      promoteTimerRef.current = window.setTimeout(() => {
+        if (cancelled) return;
+        setBackSlide(nextSlide);
+        setFrontSlide(null);
+        setFrontVisible(false);
+      }, SOFT_STAGE_DISSOLVE_MS + 30);
     };
 
-    const cached = getCachedGpuPageAsset(page.dataUrl);
-    if (cached) {
-      commit(cached.url, cached.width, cached.height);
-    } else {
-      getGpuOptimizedPageAsset(page.dataUrl)
-        .then((asset) => {
-          if (!cancelled) commit(asset.url, asset.width, asset.height);
-        })
-        .catch(() => {
-          if (!cancelled) {
-            commit(
-              page.dataUrl,
-              page.width || 1200,
-              page.height || 1800
-            );
-          }
-        });
-    }
+    void loadTargetSlide();
 
     return () => {
       cancelled = true;
     };
-  }, [page, activePanelIndex]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    page.index,
+    page.dataUrl,
+    activeBoxKey,
+    peekFullPage,
+    panelSizeSettings.readingScale,
+    viewportMetrics.w,
+    viewportMetrics.h,
+  ]);
 
-  const resolvedPanels: ResolvedPanel[] = useMemo(
-    () =>
-      resolveTextSafePanels(
-        resolvedPage.page.analysis,
-        paddingMode,
-        readingDirection
-      ),
-    [resolvedPage.page.analysis, paddingMode, readingDirection]
-  );
-
-  const activePanel: ResolvedPanel | undefined = useMemo(() => {
-    if (resolvedPage.panelIndex < 0 || !resolvedPage.page.analysis) {
-      return undefined;
-    }
-    const clamped = Math.min(
-      resolvedPage.panelIndex,
-      resolvedPanels.length - 1
-    );
-    return resolvedPanels[clamped];
-  }, [resolvedPage.panelIndex, resolvedPage.page.analysis, resolvedPanels]);
-
-  const camera = useMemo(
-    () =>
-      computeWholePanelCamera({
-        panel: activePanel,
-        totalPanelsOnPage: resolvedPanels.length,
-        stageW: viewportMetrics.w,
-        stageH: viewportMetrics.h,
-        viewportW: viewportMetrics.w,
-        viewportH: viewportMetrics.h,
-        pageNaturalW: resolvedPage.w,
-        pageNaturalH: resolvedPage.h,
-        maxPanelHeight: panelSizeSettings.maxPanelHeight,
-        maxPanelWidth: panelSizeSettings.maxPanelWidth,
-        maxZoomFactor: panelSizeSettings.maxZoomFactor,
-      }),
-    [
-      activePanel,
-      resolvedPanels.length,
-      viewportMetrics,
-      resolvedPage.w,
-      resolvedPage.h,
-      panelSizeSettings.maxPanelHeight,
-      panelSizeSettings.maxPanelWidth,
-      panelSizeSettings.maxZoomFactor,
-    ]
-  );
-
-  const activeBox: Box2D =
-    activePanel && !camera.isFullPage ? activePanel.safe_box : [0, 0, 1000, 1000];
-
-  const activeLayer: PanelStageLayer = {
-    key: `${resolvedPage.page.index}_${resolvedPage.panelIndex}_${activeBox.join('_')}`,
-    src: resolvedPage.src,
-    box: activeBox,
-    renderW: Math.max(80, camera.renderedPanelW),
-    renderH: Math.max(80, camera.renderedPanelH),
-  };
-
-  latestLayerRef.current = activeLayer;
+  // Background pre-crop next panel (panelIndex + 1) into LRU cache so next tap is 0ms instant!
+  useEffect(() => {
+    const nextPanel = resolvedPanels[safePanelIndex + 1];
+    if (!nextPanel) return;
+    const timer = window.setTimeout(() => {
+      void cropPanelFromHighResPage(page.dataUrl, nextPanel.safe_box).catch(
+        () => {}
+      );
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [page.dataUrl, resolvedPanels, safePanelIndex]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 1) {
@@ -349,6 +344,30 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
     }, 215);
   };
 
+  const renderSlideCard = (slide: SlideVisual, zoomed: boolean) => (
+    <div
+      style={{
+        width: `${slide.renderW.toFixed(1)}px`,
+        height: `${slide.renderH.toFixed(1)}px`,
+        transform: zoomed
+          ? 'translate3d(0, 0, 0) scale(1.65)'
+          : 'translate3d(0, 0, 0) scale(1)',
+        transition: 'transform 260ms cubic-bezier(0.25, 0.85, 0.35, 1)',
+        willChange: 'transform',
+        contain: 'layout style paint',
+      }}
+      className="relative overflow-hidden rounded-xl bg-[#101015] border border-white/[0.08] shadow-[0_24px_70px_rgba(0,0,0,0.85)]"
+    >
+      <img
+        src={slide.url}
+        alt=""
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className="w-full h-full block object-contain bg-[#101015] pointer-events-none select-none"
+      />
+    </div>
+  );
+
   return (
     <div
       ref={containerRef}
@@ -357,33 +376,37 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
       onTouchEnd={handleTouchEnd}
       className="fixed inset-0 w-full h-[100dvh] bg-[#09090D] flex items-center justify-center overflow-hidden touch-none select-none cursor-pointer"
     >
-      {/* Outgoing panel layer */}
-      {outgoingLayer && (
+      {/* Persistent Back Slide (stays at opacity 1 while Front Slide decodes & fades in -> ZERO black frames!) */}
+      {backSlide && (
         <div
+          key={backSlide.slideKey}
           style={{
-            opacity: incomingOpacity === 1 ? 0 : 1,
-            transition: `opacity ${SOFT_STAGE_DISSOLVE_MS}ms cubic-bezier(0.25, 0.85, 0.35, 1)`,
-            willChange: 'opacity',
+            opacity: frontSlide && frontVisible ? 0 : 1,
+            transition: frontSlide
+              ? `opacity ${SOFT_STAGE_DISSOLVE_MS}ms ease-out`
+              : 'none',
+            willChange: frontSlide ? 'opacity' : 'auto',
           }}
           className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
         >
-          <CroppedPanelCard layer={outgoingLayer} zoomed={false} />
+          {renderSlideCard(backSlide, !frontSlide && isZoomed)}
         </div>
       )}
 
-      {/* Active panel layer */}
-      <div
-        style={{
-          opacity: incomingOpacity,
-          transition: outgoingLayer
-            ? `opacity ${SOFT_STAGE_DISSOLVE_MS}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
-            : 'none',
-          willChange: outgoingLayer ? 'opacity' : 'auto',
-        }}
-        className="absolute inset-0 flex items-center justify-center z-10"
-      >
-        <CroppedPanelCard layer={activeLayer} zoomed={isZoomed} />
-      </div>
+      {/* Front Slide (mounts pre-decoded at opacity 0 -> smoothly dissolves to opacity 1 over 360ms) */}
+      {frontSlide && (
+        <div
+          key={frontSlide.slideKey}
+          style={{
+            opacity: frontVisible ? 1 : 0,
+            transition: `opacity ${SOFT_STAGE_DISSOLVE_MS}ms ease-out`,
+            willChange: 'opacity',
+          }}
+          className="absolute inset-0 flex items-center justify-center z-10"
+        >
+          {renderSlideCard(frontSlide, isZoomed)}
+        </div>
+      )}
 
       {isZoomed && (
         <button

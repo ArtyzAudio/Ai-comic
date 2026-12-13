@@ -60,6 +60,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
   Maximize2,
   Minimize2,
   Pause,
@@ -175,8 +176,9 @@ export default function App() {
     'regime'
   );
   const [paddingMode, setPaddingMode] = useState<PaddingMode>('normal');
-  const [showFullPageFirst, setShowFullPageFirst] = useState(false);
-  /** Live-Preview Panel Size & Zoom Settings */
+  const [peekFullPage, setPeekFullPage] = useState(false);
+  const showFullPageFirst = readerRegime.showFullPageFirst;
+  /** Live-Preview Height-Anchored Constant-Letter-Size Settings */
   const [panelSizeSettings, setPanelSizeSettings] = useState<PanelSizeSettings>(
     loadSavedPanelSizeSettings
   );
@@ -228,20 +230,10 @@ export default function App() {
     (patch: Partial<PanelSizeSettings>) => {
       setPanelSizeSettings((prev) => {
         const next: PanelSizeSettings = {
-          maxPanelHeight:
-            patch.maxPanelHeight !== undefined
-              ? Math.max(40, Math.min(88, Math.round(patch.maxPanelHeight)))
-              : prev.maxPanelHeight,
-          maxPanelWidth:
-            patch.maxPanelWidth !== undefined
-              ? Math.max(55, Math.min(96, Math.round(patch.maxPanelWidth)))
-              : prev.maxPanelWidth,
-          maxZoomFactor:
-            patch.maxZoomFactor !== undefined
-              ? Number(
-                  Math.max(1.3, Math.min(2.4, patch.maxZoomFactor)).toFixed(2)
-                )
-              : prev.maxZoomFactor,
+          readingScale:
+            patch.readingScale !== undefined
+              ? Math.max(70, Math.min(190, Math.round(patch.readingScale)))
+              : prev.readingScale,
           spotlightDimOpacity:
             patch.spotlightDimOpacity !== undefined
               ? Math.max(
@@ -262,9 +254,7 @@ export default function App() {
       const preset = PANEL_SIZE_PRESETS[presetId];
       if (!preset) return;
       updatePanelSizeSettings({
-        maxPanelHeight: preset.maxPanelHeight,
-        maxPanelWidth: preset.maxPanelWidth,
-        maxZoomFactor: preset.maxZoomFactor,
+        readingScale: preset.readingScale,
       });
     },
     [updatePanelSizeSettings]
@@ -325,20 +315,34 @@ export default function App() {
         Math.max(0, meta.lastPageIndex || 0),
         loadedPages.length - 1
       );
+      const startPagePanels = resolveTextSafePanels(
+        loadedPages[startPage]?.analysis,
+        paddingMode,
+        meta.readingDirection
+      );
+      const savedPanel = Math.max(0, meta.lastBubbleIndex || 0);
+      const initialPanelIdx =
+        readingMode === 'cinema_zoom' &&
+        showFullPageFirst &&
+        savedPanel === 0 &&
+        startPagePanels.length > 1
+          ? -1
+          : savedPanel;
 
       clearBackgroundTracking();
+      setPeekFullPage(false);
       setActiveComic(meta);
       setPages(loadedPages);
       setCurrentPageIndex(startPage);
       setGridAnchorPage(startPage);
       setGridJumpNonce((n) => n + 1);
-      setActivePanelIndex(Math.max(0, meta.lastBubbleIndex || 0));
+      setActivePanelIndex(initialPanelIdx);
       setHudVisible(true);
       setShowSettingsPopover(false);
       setIsQueuePaused(false);
       setQueueTick((t) => t + 1);
     },
-    [clearBackgroundTracking]
+    [clearBackgroundTracking, paddingMode, readingMode, showFullPageFirst]
   );
 
   const handleUploadFiles = useCallback(
@@ -551,15 +555,24 @@ export default function App() {
           });
 
           if (currentPageIndexRef.current === targetPageIndex) {
+            const multiPanel = analysis.panels.length > 1;
             setActivePanelIndex((prev) => {
               if (effectiveForceSlice || forceReanalyze) {
-                return showFullPageFirst && readingMode === 'cinema_zoom'
+                return showFullPageFirst &&
+                  readingMode === 'cinema_zoom' &&
+                  multiPanel
                   ? -1
                   : 0;
               }
-              return showFullPageFirst && readingMode === 'cinema_zoom'
-                ? -1
-                : Math.max(0, prev);
+              if (
+                showFullPageFirst &&
+                readingMode === 'cinema_zoom' &&
+                multiPanel &&
+                prev <= 0
+              ) {
+                return -1;
+              }
+              return Math.max(0, prev);
             });
           }
         }
@@ -756,6 +769,7 @@ export default function App() {
   const jumpToPage = useCallback(
     (targetIdx: number, startAtLastPanel = false) => {
       markUserNavigated();
+      setPeekFullPage(false);
       const clamped = Math.max(0, Math.min(pages.length - 1, targetIdx));
       const targetPage = pages[clamped];
       const targetPanels = resolveTextSafePanels(
@@ -770,19 +784,31 @@ export default function App() {
 
       if (startAtLastPanel) {
         setActivePanelIndex(Math.max(0, targetPanels.length - 1));
-      } else if (readingMode === 'cinema_zoom' && showFullPageFirst) {
+      } else if (
+        readingMode === 'cinema_zoom' &&
+        showFullPageFirst &&
+        targetPanels.length > 1
+      ) {
         setActivePanelIndex(-1);
       } else {
         setActivePanelIndex(0);
       }
       setQueueTick((t) => t + 1);
     },
-    [pages, paddingMode, currentReadingDir, readingMode, showFullPageFirst]
+    [
+      markUserNavigated,
+      pages,
+      paddingMode,
+      currentReadingDir,
+      readingMode,
+      showFullPageFirst,
+    ]
   );
 
   // STRICT 1-Click = 1-Whole-Panel Next Navigation (auto-hides HUD for 100% screen height)
   const handleNextPanelOrPage = useCallback(() => {
     markUserNavigated();
+    setPeekFullPage(false);
     if (readingMode === 'smart_grid' || readingMode === 'full_page') {
       const isSpreadStep =
         readingMode === 'full_page' &&
@@ -802,7 +828,8 @@ export default function App() {
     setHudVisible(false);
     setShowSettingsPopover(false);
 
-    if (currentPage?.analysis && totalPanelsOnPage > 0) {
+    // On 1-panel splash/cover pages, advance directly to next page (no duplicate tap)
+    if (currentPage?.analysis && totalPanelsOnPage > 1) {
       if (activePanelIndex < totalPanelsOnPage - 1) {
         setActivePanelIndex((prev) => prev + 1);
         return;
@@ -827,6 +854,7 @@ export default function App() {
   // STRICT 1-Click = 1-Whole-Panel Previous Navigation (auto-hides HUD for 100% screen height)
   const handlePrevPanelOrPage = useCallback(() => {
     markUserNavigated();
+    setPeekFullPage(false);
     if (readingMode === 'smart_grid' || readingMode === 'full_page') {
       const isSpreadStep =
         readingMode === 'full_page' &&
@@ -842,14 +870,18 @@ export default function App() {
       return;
     }
 
-    // Smoothly auto-hide HUD when stepping through panels in Кино-зум / Планшет PRO
+    // Smoothly auto-hide HUD when stepping through panels
     setHudVisible(false);
     setShowSettingsPopover(false);
 
     const minIndex =
-      readingMode === 'cinema_zoom' && showFullPageFirst ? -1 : 0;
+      readingMode === 'cinema_zoom' &&
+      showFullPageFirst &&
+      totalPanelsOnPage > 1
+        ? -1
+        : 0;
 
-    if (currentPage?.analysis && activePanelIndex > minIndex) {
+    if (currentPage?.analysis && totalPanelsOnPage > 1 && activePanelIndex > minIndex) {
       setActivePanelIndex((prev) => prev - 1);
       return;
     }
@@ -858,9 +890,12 @@ export default function App() {
       jumpToPage(currentPageIndex - 1, true);
     }
   }, [
+    markUserNavigated,
     readingMode,
+    readerRegime.fullPageSpread,
     showFullPageFirst,
     currentPage?.analysis,
+    totalPanelsOnPage,
     activePanelIndex,
     currentPageIndex,
     jumpToPage,
@@ -1212,10 +1247,19 @@ export default function App() {
   ];
 
   const presetLabels: Record<PanelSizePresetId, string> = {
-    book: tr.presetBook,
-    comfort: tr.presetComfort,
+    compact: tr.presetCompact,
+    balanced: tr.presetBalanced,
     large: tr.presetLarge,
   };
+
+  const smartGridMaxFill = Math.round(
+    Math.max(45, Math.min(88, panelSizeSettings.readingScale * 0.52))
+  );
+  const showThumbPeekButton =
+    readerRegime.thumbButtonSide !== 'off' &&
+    (readingMode === 'cinema_zoom' ||
+      readingMode === 'soft_stage' ||
+      readingMode === 'tablet_pro');
 
   return (
     <div className="fixed inset-0 w-full h-[100dvh] bg-[#09090D] text-[#F4F4F6] overflow-hidden select-none">
@@ -1224,6 +1268,7 @@ export default function App() {
         <CinemaZoomView
           page={currentPage}
           activePanelIndex={activePanelIndex}
+          peekFullPage={peekFullPage}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1240,6 +1285,7 @@ export default function App() {
         <SoftStageView
           page={currentPage}
           activePanelIndex={Math.max(0, activePanelIndex)}
+          peekFullPage={peekFullPage}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1260,6 +1306,7 @@ export default function App() {
           lang={lang}
           onSelectPanelIndex={(idx) => {
             markUserNavigated();
+            setPeekFullPage(false);
             setActivePanelIndex(idx);
             setHudVisible(false);
             setShowSettingsPopover(false);
@@ -1275,7 +1322,7 @@ export default function App() {
           pages={pages}
           anchorPageIndex={gridAnchorPage}
           jumpNonce={gridJumpNonce}
-          maxPanelFill={panelSizeSettings.maxPanelHeight}
+          maxPanelFill={smartGridMaxFill}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
           lang={lang}
@@ -1297,6 +1344,36 @@ export default function App() {
           onPrevPage={handlePrevPanelOrPage}
           onToggleHud={toggleFullScreenHud}
         />
+      )}
+
+      {/* 1b. SUBTLE THUMB-REACHABLE «PEEK FULL PAGE» BUTTON (Always accessible even in fullscreen/immersive!) */}
+      {showThumbPeekButton && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPeekFullPage((v) => !v);
+          }}
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+          style={{
+            top: '56%',
+            ...(readerRegime.thumbButtonSide === 'left'
+              ? {left: '12px'}
+              : {right: '12px'}),
+          }}
+          title={peekFullPage ? tr.peekReturnTooltip : tr.peekFullPageTooltip}
+          aria-label={
+            peekFullPage ? tr.peekReturnTooltip : tr.peekFullPageTooltip
+          }
+          className={`fixed -translate-y-1/2 z-40 w-[38px] h-[38px] rounded-full flex items-center justify-center border shadow-lg transition-opacity duration-150 cursor-pointer ${
+            peekFullPage
+              ? 'opacity-85 bg-white/15 border-white/40 text-white'
+              : 'opacity-25 hover:opacity-75 active:opacity-85 bg-[#0B0B10]/85 border-white/20 text-slate-200'
+          }`}
+        >
+          <Eye className="w-4 h-4" />
+        </button>
       )}
 
       {/* 2. NON-OVERLAPPING AI GEOMETRY STATUS / ERROR PILL */}
@@ -1723,85 +1800,63 @@ export default function App() {
             </div>
           ) : settingsTab === 'size' ? (
             <div className="space-y-2.5">
-              {/* 3 Quick Presets */}
+              {/* 3 Constant-Letter-Size Presets: Compact 105% | Balanced 125% | Large 155% */}
               <div className="grid grid-cols-3 gap-1.5 bg-[#09090D]/80 p-1 rounded-xl border border-white/10">
-                {(['book', 'comfort', 'large'] as const).map((presetId) => {
-                  const preset = PANEL_SIZE_PRESETS[presetId];
-                  const isActive = activePresetId === presetId;
-                  return (
-                    <button
-                      key={presetId}
-                      onClick={() => applyPreset(presetId)}
-                      className={`py-1.5 px-2 rounded-lg font-bold text-[11px] sm:text-xs transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                        isActive
-                          ? 'bg-amber-400 text-[#09090D] shadow-md'
-                          : 'text-slate-300 hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      <span>{presetLabels[presetId]}</span>
-                      <span
-                        className={`text-[10px] font-mono-num ${
-                          isActive ? 'text-[#09090D]/80' : 'text-slate-400'
+                {(['compact', 'balanced', 'large'] as const).map(
+                  (presetId) => {
+                    const preset = PANEL_SIZE_PRESETS[presetId];
+                    const isActive = activePresetId === presetId;
+                    return (
+                      <button
+                        key={presetId}
+                        onClick={() => applyPreset(presetId)}
+                        className={`py-1.5 px-2 rounded-lg font-bold text-[11px] sm:text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                          isActive
+                            ? 'bg-amber-400 text-[#09090D] shadow-md'
+                            : 'text-slate-300 hover:text-white hover:bg-white/5'
                         }`}
                       >
-                        {preset.maxPanelHeight}% • {preset.maxZoomFactor.toFixed(2)}×
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span>{presetLabels[presetId]}</span>
+                        <span
+                          className={`text-[10px] font-mono-num ${
+                            isActive ? 'text-[#09090D]/80' : 'text-slate-400'
+                          }`}
+                        >
+                          {preset.readingScale}%
+                        </span>
+                      </button>
+                    );
+                  }
+                )}
               </div>
 
-              {/* 3 Live Sliders: Max Panel Height, Max Small-Panel Zoom, Background Dim */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] space-y-1">
+              {/* Primary Live Slider: Reading Scale (Text Size) 70%–190% + Background Dim 0%–95% */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-200 font-semibold text-[11px]">
-                      {tr.sliderMaxHeight}
+                      {tr.sliderReadingScale}
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/35 text-amber-300 font-mono-num font-bold text-[11px]">
-                      {panelSizeSettings.maxPanelHeight}%
+                      {panelSizeSettings.readingScale}%
                     </span>
                   </div>
                   <input
                     type="range"
-                    min={40}
-                    max={88}
-                    step={1}
-                    value={panelSizeSettings.maxPanelHeight}
+                    min={70}
+                    max={190}
+                    step={5}
+                    value={panelSizeSettings.readingScale}
                     onChange={(e) =>
                       updatePanelSizeSettings({
-                        maxPanelHeight: Number(e.target.value),
+                        readingScale: Number(e.target.value),
                       })
                     }
                     className="w-full accent-amber-400 cursor-pointer h-1.5 bg-white/15 rounded-lg"
                   />
                 </div>
 
-                <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-200 font-semibold text-[11px]">
-                      {tr.sliderMaxZoom}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/35 text-amber-300 font-mono-num font-bold text-[11px]">
-                      {panelSizeSettings.maxZoomFactor.toFixed(2)}×
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1.3}
-                    max={2.4}
-                    step={0.05}
-                    value={panelSizeSettings.maxZoomFactor}
-                    onChange={(e) =>
-                      updatePanelSizeSettings({
-                        maxZoomFactor: Number(e.target.value),
-                      })
-                    }
-                    className="w-full accent-amber-400 cursor-pointer h-1.5 bg-white/15 rounded-lg"
-                  />
-                </div>
-
-                <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] space-y-1">
+                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-200 font-semibold text-[11px]">
                       {tr.sliderSpotlightDim}
@@ -1909,7 +1964,11 @@ export default function App() {
                     {tr.fullPageFirstLabel}
                   </span>
                   <button
-                    onClick={() => setShowFullPageFirst((v) => !v)}
+                    onClick={() =>
+                      updateReaderRegime({
+                        showFullPageFirst: !readerRegime.showFullPageFirst,
+                      })
+                    }
                     className={`px-2.5 py-1 rounded-lg font-bold text-[11px] shrink-0 cursor-pointer ${
                       showFullPageFirst
                         ? 'bg-amber-400 text-[#09090D]'
@@ -1918,6 +1977,36 @@ export default function App() {
                   >
                     {showFullPageFirst ? tr.on : tr.off}
                   </button>
+                </div>
+              </div>
+
+              {/* Thumb Peek Button Side (Right | Left | Off) */}
+              <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex items-center justify-between gap-2">
+                <span className="text-slate-300 text-[11px] font-medium">
+                  {tr.thumbButtonLabel}
+                </span>
+                <div className="flex items-center bg-[#09090D] p-0.5 rounded-lg border border-white/10">
+                  {(
+                    [
+                      {id: 'right', label: tr.thumbRight},
+                      {id: 'left', label: tr.thumbLeft},
+                      {id: 'off', label: tr.thumbOff},
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      onClick={() =>
+                        updateReaderRegime({thumbButtonSide: opt.id})
+                      }
+                      className={`px-2.5 py-0.5 rounded font-bold text-[11px] cursor-pointer ${
+                        readerRegime.thumbButtonSide === opt.id
+                          ? 'bg-amber-400 text-[#09090D]'
+                          : 'text-slate-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

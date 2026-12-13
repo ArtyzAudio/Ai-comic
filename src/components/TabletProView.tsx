@@ -200,18 +200,14 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
         viewportH: stageMetrics.vpH,
         pageNaturalW: pageNaturalSize.w,
         pageNaturalH: pageNaturalSize.h,
-        maxPanelHeight: panelSizeSettings.maxPanelHeight,
-        maxPanelWidth: panelSizeSettings.maxPanelWidth,
-        maxZoomFactor: panelSizeSettings.maxZoomFactor,
+        readingScale: panelSizeSettings.readingScale,
       }),
     [
       activePanel,
       resolvedPanels.length,
       stageMetrics,
       pageNaturalSize,
-      panelSizeSettings.maxPanelHeight,
-      panelSizeSettings.maxPanelWidth,
-      panelSizeSettings.maxZoomFactor,
+      panelSizeSettings.readingScale,
     ]
   );
 
