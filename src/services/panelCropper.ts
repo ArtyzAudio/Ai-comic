@@ -241,13 +241,18 @@ export async function getGpuOptimizedPageAsset(
     const natW = img.naturalWidth || img.width || 900;
     const natH = img.naturalHeight || img.height || 1350;
 
+    const isSpread = natW > natH * 1.05;
+    const maxAllowedW =
+      maxWidth === MAX_GPU_PAGE_WIDTH ? (isSpread ? 3200 : 2000) : maxWidth;
+    const maxAllowedH = 2800;
+    const scale = Math.min(1, maxAllowedW / natW, maxAllowedH / natH);
+
     let asset: GpuPageAsset;
-    if (natW <= maxWidth) {
+    if (scale >= 1) {
       asset = {url: pageDataUrl, width: natW, height: natH};
     } else {
-      const ratio = maxWidth / natW;
-      const outW = Math.max(16, Math.round(natW * ratio));
-      const outH = Math.max(16, Math.round(natH * ratio));
+      const outW = Math.max(16, Math.round(natW * scale));
+      const outH = Math.max(16, Math.round(natH * scale));
 
       const canvas = document.createElement('canvas');
       canvas.width = outW;

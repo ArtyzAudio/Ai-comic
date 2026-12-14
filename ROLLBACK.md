@@ -10,6 +10,7 @@ This file tracks annotated Git backup tags created before major updates so you c
 | `backup-v6-5864031` | `5864031` | 2026-12-14 | Working backup before v7 zoom-next indicator, panel border integrity, and Puter/OpenRouter 1-click login |
 | `backup-v7-9b345e5` | `9b345e5` | 2026-12-14 | Working backup before v8 minimal centered icon zoom indicator and full establishing background panel rule |
 | `backup-v8-1529ee3` | `1529ee3` | 2026-12-14 | Working backup before v8.1 fixing wide-panel Smart Text Focus threshold |
+| `backup-v8.1-before-gemini4` | `20e4f58` | 2026-12-15 | Working backup before v9 Gemini 4 upgrade, crisp spread textures, and clean prompt |
 
 ---
 

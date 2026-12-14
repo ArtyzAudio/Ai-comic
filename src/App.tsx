@@ -22,8 +22,10 @@ import {
 import {extractFilesToPages} from './services/archiveExtractor';
 import {
   analyzeComicPageWithGemini,
+  type AiAccuracyMode,
   type AiProvider,
   CURRENT_ANALYSIS_VERSION,
+  getAiAccuracyMode,
   getAiProvider,
   getCustomGeminiApiKey,
   getCustomOpenAiApiKey,
@@ -31,6 +33,7 @@ import {
   hasAnyConfiguredAiKey,
   isStaticHostingEnvironment,
   isUnverifiedSinglePanelPage,
+  setAiAccuracyMode,
   setAiProvider,
   setCustomGeminiApiKey,
   setCustomOpenAiApiKey,
@@ -219,6 +222,8 @@ export default function App() {
   /** Optional browser-side AI Provider & API keys (for 100% free static hosting without Node.js backend) */
   const isStaticHost = useMemo(() => isStaticHostingEnvironment(), []);
   const [aiProvider, setAiProviderState] = useState<AiProvider>(getAiProvider);
+  const [aiAccuracyMode, setAiAccuracyModeState] =
+    useState<AiAccuracyMode>(getAiAccuracyMode);
   const [customGeminiKeyInput, setCustomGeminiKeyInput] = useState<string>(
     getCustomGeminiApiKey
   );
@@ -2591,6 +2596,39 @@ export default function App() {
                         : tr.serverApiBadge}
                   </span>
                 </div>
+
+                {/* Gemini Accuracy Mode Switcher (Balanced Hydrogen vs Max Smart Neon) */}
+                {aiProvider === 'gemini' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+                    <span className="text-slate-300 font-semibold text-[11px] whitespace-nowrap">
+                      {tr.aiAccuracyLabel}
+                    </span>
+                    <div className="flex items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
+                      {(
+                        [
+                          {id: 'balanced', label: tr.aiAccuracyBalanced},
+                          {id: 'max', label: tr.aiAccuracyMax},
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setAiAccuracyMode(opt.id);
+                            setAiAccuracyModeState(opt.id);
+                          }}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                            aiAccuracyMode === opt.id
+                              ? 'bg-amber-400 text-[#09090D]'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {aiProvider === 'puter' ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">

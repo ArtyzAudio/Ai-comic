@@ -114,6 +114,9 @@ export interface Translations {
   openAiModalGetKey: string;
   openAiModalNote: string;
   aiProviderLabel: string;
+  aiAccuracyLabel: string;
+  aiAccuracyBalanced: string;
+  aiAccuracyMax: string;
   errOpenAiQuota: string;
 
   // Reading Modes
@@ -334,6 +337,9 @@ const EN: Translations = {
   openAiModalNote:
     'Uses your OpenAI API key directly from your browser. (Note: OpenAI does not allow web apps to spend ChatGPT Plus consumer subscriptions directly without an API key.)',
   aiProviderLabel: 'AI Provider:',
+  aiAccuracyLabel: 'AI Model Accuracy:',
+  aiAccuracyBalanced: 'Balanced (Gemini 4 Hydrogen)',
+  aiAccuracyMax: 'Max Smart (Gemini 4 Neon)',
   errOpenAiQuota:
     'OpenAI API credits exhausted or billing not enabled. Check platform.openai.com or switch to Google Gemini.',
 
@@ -553,6 +559,9 @@ const RU: Translations = {
   openAiModalNote:
     'Работает напрямую из браузера через ваш OpenAI API ключ. (OpenAI не позволяет веб-сайтам тратить лимиты обычной подписки ChatGPT Plus напрямую без API-ключа.)',
   aiProviderLabel: 'ИИ-провайдер:',
+  aiAccuracyLabel: 'Точность ИИ:',
+  aiAccuracyBalanced: 'Баланс (Gemini 4 Hydrogen)',
+  aiAccuracyMax: 'Макс. умный (Gemini 4 Neon)',
   errOpenAiQuota:
     'Закончились лимиты/кредиты OpenAI API или не привязана оплата. Проверьте platform.openai.com или переключитесь на Google Gemini.',
 

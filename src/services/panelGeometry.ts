@@ -371,10 +371,72 @@ export function resolveTextSafePanels(
       }
     }
 
-    if (bestPanel && bestOverlapArea / tbArea >= 0.15) {
+    const hasAnyOtherOverlap = workingPanels.some(
+      (wp) => wp !== bestPanel && intersectionArea(wp.raw_box, tb.box_2d) > 0
+    );
+
+    if (
+      bestPanel &&
+      (bestOverlapArea / tbArea >= 0.15 ||
+        (!hasAnyOtherOverlap && bestOverlapArea / tbArea >= 0.04))
+    ) {
       bestPanel.attachedTextIds.add(tb.id);
       bestPanel.safe_box = unionBox(bestPanel.safe_box, tb.box_2d);
       assignedTextIds.add(tb.id);
+    }
+  }
+
+  // Step 1c: Merge Phantom «Bubbles-Only» Panels (where >= 65% of panel area is purely text_boxes
+  // and it overlaps or sits adjacent <= 25 units to a larger real panel) into that real panel.
+  if (workingPanels.length > 1) {
+    const isPhantom = new Array<boolean>(workingPanels.length).fill(false);
+    for (let i = 0; i < workingPanels.length; i++) {
+      const wp = workingPanels[i];
+      const wpArea = Math.max(1, boxArea(wp.raw_box));
+      let coveredArea = 0;
+      for (const tb of allTextBoxes) {
+        coveredArea += intersectionArea(wp.raw_box, tb.box_2d);
+      }
+      if (coveredArea / wpArea >= 0.65) {
+        isPhantom[i] = true;
+      }
+    }
+
+    const survivingPanels: WorkingPanel[] = [];
+    for (let i = 0; i < workingPanels.length; i++) {
+      const wp = workingPanels[i];
+      if (!isPhantom[i]) {
+        survivingPanels.push(wp);
+        continue;
+      }
+
+      // Find nearest/overlapping larger real panel within 25 units
+      const wpArea = boxArea(wp.raw_box);
+      let mergeTarget: WorkingPanel | null = null;
+      let bestDist = Infinity;
+      for (let j = 0; j < workingPanels.length; j++) {
+        if (i === j || isPhantom[j]) continue;
+        const cand = workingPanels[j];
+        if (boxArea(cand.raw_box) <= wpArea) continue;
+        const dist = edgeDistance(cand.safe_box, wp.safe_box);
+        if (dist <= 25 && dist < bestDist) {
+          bestDist = dist;
+          mergeTarget = cand;
+        }
+      }
+
+      if (mergeTarget) {
+        mergeTarget.safe_box = unionBox(mergeTarget.safe_box, wp.safe_box);
+        for (const tid of wp.attachedTextIds) {
+          mergeTarget.attachedTextIds.add(tid);
+        }
+      } else {
+        survivingPanels.push(wp);
+      }
+    }
+
+    if (survivingPanels.length > 0 && survivingPanels.length < workingPanels.length) {
+      workingPanels.splice(0, workingPanels.length, ...survivingPanels);
     }
   }
 
@@ -511,7 +573,7 @@ export function resolveTextSafePanels(
   const artPad = paddingMode === 'extra' ? 16 : 8;
   const textPad = paddingMode === 'extra' ? 38 : 22;
   const textEdgeProximity = 24;
-  const straddleMargin = 12; // +1.2% margin around border-straddling bubbles
+  const straddleMargin = 16; // +1.6% margin around owned/border-straddling bubbles
 
   return orderedPanels.map((wp, idx): ResolvedPanel => {
     const enclosedTextBoxes: TextBox[] = [];
@@ -551,8 +613,16 @@ export function resolveTextSafePanels(
       const tbArea = Math.max(1, boxArea(tbBox));
       const coreOverlapRatio = intersectionArea(coreBox, tbBox) / tbArea;
       const paddedOverlapArea = intersectionArea(paddedBox, tbBox);
+      const isOwnedByThisPanel = wp.attachedTextIds.has(tb.id);
 
-      if (coreOverlapRatio >= 0.2 && coreOverlapRatio < 0.95) {
+      if (isOwnedByThisPanel) {
+        // Owned bubble (linked in text_ids or protruding into empty gutter):
+        // ALWAYS enclose 100% + 1.6% margin and NEVER trim it back down!
+        paddedBox[0] = Math.min(paddedBox[0], clamp(tbBox[0] - straddleMargin));
+        paddedBox[1] = Math.min(paddedBox[1], clamp(tbBox[1] - straddleMargin));
+        paddedBox[2] = Math.max(paddedBox[2], clamp(tbBox[2] + straddleMargin));
+        paddedBox[3] = Math.max(paddedBox[3], clamp(tbBox[3] + straddleMargin));
+      } else if (coreOverlapRatio >= 0.2 && coreOverlapRatio < 0.95) {
         // Prevent duplicate speech bubbles across adjacent panels:
         // If ANOTHER panel already owns >= 75% of this bubble inside its core box
         // (and this panel isn't the primary higher-overlap owner), do NOT expand to steal it!

@@ -12,12 +12,34 @@ import {getTranslations, loadSavedLanguage} from '../i18n';
 import {isPuterSignedIn} from './puterAuth';
 import {getCustomOpenRouterApiKey} from './openRouterAuth';
 
-export const CURRENT_ANALYSIS_VERSION = 8;
+export const CURRENT_ANALYSIS_VERSION = 9;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 export const AI_PROVIDER_STORAGE_KEY = 'comix_ai_provider_v1';
 export const CUSTOM_OPENAI_KEY_STORAGE_KEY = 'comix_openai_api_key';
+export const AI_ACCURACY_MODE_STORAGE_KEY = 'comix_ai_accuracy_mode_v1';
 
 export type AiProvider = 'puter' | 'openrouter' | 'gemini' | 'openai';
+export type AiAccuracyMode = 'balanced' | 'max';
+
+export function getAiAccuracyMode(): AiAccuracyMode {
+  if (typeof window === 'undefined') return 'balanced';
+  try {
+    return window.localStorage.getItem(AI_ACCURACY_MODE_STORAGE_KEY) === 'max'
+      ? 'max'
+      : 'balanced';
+  } catch {
+    return 'balanced';
+  }
+}
+
+export function setAiAccuracyMode(mode: AiAccuracyMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AI_ACCURACY_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 let backendUnavailableDetected = false;
 
@@ -242,17 +264,19 @@ interface PageAnalysisRequestPayload {
   previousPageContext?: string;
 }
 
-const DIRECT_FALLBACK_MODELS: Array<{
-  model: string;
-  thinkingLevel?: 'LOW' | 'MINIMAL';
-  thinkingBudget?: number;
-}> = [
-  {model: 'gemini-3.5-flash', thinkingBudget: 0},
-  {model: 'gemini-3.8-flash', thinkingBudget: 0},
-  {model: 'gemini-4-hydrogen', thinkingLevel: 'LOW'},
-  {model: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL'},
-  {model: 'gemini-3.1-flash-lite', thinkingBudget: 0},
-];
+const GEMINI_BALANCED_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-4-neon',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+] as const;
+
+const GEMINI_MAX_MODELS = [
+  'gemini-4-neon',
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+] as const;
 
 function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
   const {
@@ -265,49 +289,35 @@ function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
 
   const dirInstruction =
     readingDirection === 'rtl'
-      ? 'Right-to-Left, Top-to-Bottom (Manga reading order)'
-      : 'Left-to-Right, Top-to-Bottom (Western comic reading order)';
+      ? 'Right-to-Left, Top-to-Bottom (Manga)'
+      : 'Left-to-Right, Top-to-Bottom (Western comic)';
 
   const prevContextDirective = previousPageContext
-    ? `\nPREVIOUS PAGE ENDING (Page #${pageIndex}): "${previousPageContext}". Use this narrative entry context to determine which panel begins Page #${pageIndex + 1}.`
+    ? `\nPREVIOUS PAGE ENDING (Page #${pageIndex}): "${previousPageContext}".`
     : '';
 
   const spreadDirective = isSpread
-    ? `\nDOUBLE-PAGE SPREAD DETECTED: Examine the actual story, dialogue bridges, and gutters to decide whether this is:
-   - "spread_left_then_right": two distinct pages (read ALL panels on the ${readingDirection === 'rtl' ? 'RIGHT' : 'LEFT'} page completely top-to-bottom BEFORE reading ANY panel on the ${readingDirection === 'rtl' ? 'LEFT' : 'RIGHT'} page),
-   - "spread_across_gutter": widescreen rows flowing continuously ${readingDirection === 'rtl' ? 'right-to-left' : 'left-to-right'} across the center spine, OR
-   - "complex_custom": hybrid/diagonal/inset narrative flow.`
+    ? `\nDOUBLE-PAGE SPREAD: Classify layout_type as "spread_left_then_right" (finish ${readingDirection === 'rtl' ? 'RIGHT' : 'LEFT'} page top-to-bottom before ${readingDirection === 'rtl' ? 'LEFT' : 'RIGHT'} page) OR "spread_across_gutter" (widescreen rows across spine) OR "complex_custom".`
     : '';
 
   const forceSliceDirective = forceSlice
-    ? `\nCRITICAL OVERRIDE (FORCE SLICE): This page clearly has multiple panels with dialogue — find EVERY individual panel box, do NOT return 1 full-page box and do NOT set is_splash to true! Carefully locate and return EVERY individual panel on this page, even if clouds, smoke, borders, or background elements overlap gutters.`
+    ? `\nFORCE SLICE: This page has multiple panels — set is_splash to false and return EVERY individual panel.`
     : '';
 
-  const promptText = `You are an expert comic book editor and layout analyzer. Analyze Page #${pageIndex + 1}.
+  const promptText = `Analyze comic Page #${pageIndex + 1}.
 BASE READING DIRECTION: ${dirInstruction}.${prevContextDirective}${spreadDirective}
 Return ONLY strict JSON with 0-1000 normalized bounding boxes [ymin, xmin, ymax, xmax].
 
-STEP-BY-STEP EDITORIAL RULES:
-1. READ ALL SPEECH BUBBLES AND CAPTIONS ON THE ENTIRE PAGE FIRST before choosing reading_order!
-2. is_splash: Set is_splash to true ONLY for a cover, credits/text page, or a true single-illustration page with NO multiple separate panel boxes. Even if clouds, smoke, water, or explosions bleed across gutters, if there are 2 or more separate story panels, set is_splash to false and return EVERY panel!
-3. CRITICAL — VISUAL & SILENT PANELS ARE FIRST-CLASS: Comics tell stories through pictures just as much as words! NEVER skip or omit a bordered panel, a tall vertical column, a dramatic silent reaction, a teaser reveal (e.g., a giant robot fist), or an SFX-only action panel (e.g., ZRRRRAKKZZZ) just because it has ZERO speech bubbles! Visually sweep all 4 edges (far left, far right, top, bottom, and corners) to confirm every visual panel on the page is included in panels and in reading_order!
-4. layout_type: Classify the page as one of: "single_standard", "spread_left_then_right", "spread_across_gutter", or "complex_custom".
-5. text_boxes: Detect EVERY speech bubble, thought bubble, narration caption box, floating gutter caption, and major title on the ENTIRE page.
-   - Each item: { id: "t1", box_2d: [ymin, xmin, ymax, xmax], kind: "bubble" | "caption" | "title" }.
-   - Make box_2d tightly enclose the full bubble/caption border AND all text inside it.
-6. panels: Detect EVERY drawn panel on the page (pay special attention to rows with 3 narrow side-by-side panels, tall vertical columns, silent/SFX-only panels, and inset panels).
-   - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"], story_beat: "6-12 word summary of dialogue/action" }.
-   - STRICT BORDER INTEGRITY RULE: NEVER arbitrarily split a single continuous panel (such as a tall vertical column enclosed by ONE unbroken outer border with NO interior horizontal divider/gutter) into two separate overlapping panels! Return it as ONE complete panel — the reader's Smart Text Focus will automatically zoom into its top and bottom dialogue cleanly after showing the whole column first. Also ensure every panel's box_2d captures the complete character/artwork inside its actual border without cutting off shoulders/limbs at the bottom edge.
-   - BORDER-STRADDLING BUBBLES: Ensure EVERY panel's box_2d strictly includes all speech bubbles belonging to that panel without slicing left/right edges. If a speech bubble physically straddles a panel border (overlapping two adjacent panels), include that bubble's ID in text_ids for ANY panel whose border cuts through it so no word is ever left half-cut!
-   - LARGE / FULL-HEIGHT PANELS: On large/full-height panels (like a full-page group shot or tall vertical splash with dialogue), detect EVERY speech bubble/caption inside it in text_boxes and link them in text_ids — and do NOT link bubbles belonging to smaller inset panels to the background panel behind them.
-   - CRITICAL — FULL SCENIC / ESTABLISHING PANELS (NEVER DRAW A "BUBBLES-ONLY" BOX!): In modern comics, a large establishing/background panel (showing a landscape, ruined city, stones/rubble, battlefield, room, or wide scene) frequently has 1 or 2 smaller framed inset panels sitting on top of its corners or edges. You MUST give the background/establishing panel its FULL TRUE OUTER BORDER enclosing the ENTIRE artwork (buildings, ground, stones, rubble, characters, AND its floating speech bubbles) — NEVER draw a small rectangle tightly hugging ONLY floating speech bubbles in the sky while cutting off the scenery underneath! Overlapping boxes are 100% expected and encouraged whenever inset panels sit inside a larger establishing panel. Our reader will automatically show the full establishing scene first and then zoom into its speech bubbles.
-   - story_beat: Write a concise 6–12 word summary of the panel's dialogue/action, explicitly noting sentence bridges (e.g. ends with "--", starts with "--", Q&A, or cause -> effect).
-   - Only if is_splash is strictly true, return one panel p1 with box_2d [0, 0, 1000, 1000].
-7. UNIVERSAL COMIC LAYOUT GRAMMAR & reading_order:
-   - NESTED SUB-COLUMN STACK RULE: When a horizontal tier/row contains a vertical stack of 2+ smaller panels on the ${readingDirection === 'rtl' ? 'right' : 'left'} beside a taller panel on the ${readingDirection === 'rtl' ? 'left' : 'right'} (where the stack's combined height roughly matches the tall panel), you MUST read the ENTIRE vertical stack top-to-bottom FIRST (Top -> Bottom) BEFORE moving to the tall panel on the other side! Conversely, if a tall panel is on the ${readingDirection === 'rtl' ? 'right' : 'left'} beside stacked panels on the ${readingDirection === 'rtl' ? 'left' : 'right'}, read the tall panel first, then the stacked panels top-to-bottom.
-   - NARRATIVE & VISUAL CONTINUITY PROOF: Always verify reading_order by checking: (a) broken/continued dialogue ("--" at end of bubble -> "--" or continuation in next panel, same character mid-sentence or mid-scream), (b) question -> answer & speaker reactions, (c) visual cause -> effect (attack -> hit -> reaction; talking about a giant robot -> silent panel revealing the robot's fist), and (d) double-page spread type (split ${readingDirection === 'rtl' ? 'Right Page -> Left Page' : 'Left Page -> Right Page'} vs widescreen across-gutter rows).
-   - reading_order: Return the exact ordered array of ALL panel IDs (including silent/visual-only/SFX-only panels) determined by READING the actual story and applying the layout grammar above.
-   - order_rationale: 1 short sentence explaining why this reading sequence makes story sense.${forceSliceDirective}`;
+6 CORE EDITORIAL RULES:
+1. REAL PANELS ONLY (INCLUDING STYLIZED BORDERS & SILENT PANELS): Detect every distinct story panel — whether framed by straight black lines, white gutters, OR stylized dividers like black smoke, energy bursts, or borderless scene shifts (NEVER merge 3-4 separate story moments separated by smoke/krackle into 1 mega-panel!). NEVER skip silent/visual-only or SFX-only panels. Set is_splash to true ONLY for a cover, credits page, or true single illustration with no separate story panels.
+2. NO PHANTOM "BUBBLES-ONLY" PANELS: NEVER create a fake panel box containing ONLY floating speech bubbles without the character/scene they belong to! Every speech bubble belongs to its speaker's real panel.
+3. FULL ESTABLISHING BACKGROUND PANELS WITH CORNER INSETS: When a single large scenic/establishing panel (e.g., ruined cityscape, group shot) has 1-2 smaller framed inset boxes sitting on top of its corners, give the establishing panel its FULL outer artwork border (and give each inset box its own separate panel — overlapping boxes are allowed ONLY for true insets over a background scene).
+4. NEVER SLICE A CONTINUOUS SINGLE-BORDER PANEL: Do not split ONE unbroken single-bordered tall column into arbitrary halves cutting through a character or bubble.
+5. ACCURATE READING ORDER (reading_order): Read ALL text and visual action (story_beat) FIRST, then order panels by TRUE narrative flow:
+   - Check dialogue continuations ("--", "...", Q&A) and visual cause -> effect.
+   - Nested Sub-Column Rule: When a horizontal row has a vertical stack of smaller panels on the ${readingDirection === 'rtl' ? 'right' : 'left'} beside a taller panel on the ${readingDirection === 'rtl' ? 'left' : 'right'}, read the ENTIRE vertical stack top-to-bottom FIRST before moving to the tall panel (and vice versa if the tall panel comes first).
+   - Double-Page Spreads: Decide from the actual story & gutters whether one page finishes completely before the other ("spread_left_then_right") or rows flow across the spine ("spread_across_gutter").
+6. COMPLETE BUBBLE COVERAGE: Detect EVERY speech bubble, caption, and major title in text_boxes ({ id, box_2d, kind: "bubble" | "caption" | "title" }) and link each to its owning panel's text_ids (do NOT link inset-panel bubbles to the background panel) so no edge or gutter-protruding bubble is ever cut off.${forceSliceDirective}`;
 
   const responseSchema = {
     type: 'OBJECT',
@@ -372,12 +382,18 @@ async function requestPageAnalysisDirectFromBrowser(
     : payload.imageBase64;
   const {promptText, responseSchema} = buildPromptAndSchema(payload);
 
+  const accuracyMode = getAiAccuracyMode();
+  const modelChain =
+    accuracyMode === 'max' ? GEMINI_MAX_MODELS : GEMINI_BALANCED_MODELS;
+  const targetThinkingLevel: 'LOW' | 'MEDIUM' =
+    accuracyMode === 'max' || payload.isSpread ? 'MEDIUM' : 'LOW';
+
   const callDirectModelOnce = async (
-    spec: (typeof DIRECT_FALLBACK_MODELS)[number],
+    model: string,
     includeThinking: boolean
   ): Promise<string> => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 20000);
+    const timer = window.setTimeout(() => controller.abort(), 25000);
 
     try {
       const generationConfig: Record<string, unknown> = {
@@ -385,16 +401,13 @@ async function requestPageAnalysisDirectFromBrowser(
         responseSchema,
       };
       if (includeThinking) {
-        // Enable light reasoning on ALL pages (single pages and double-page spreads)
-        // so Gemini genuinely reads the story, sub-columns, and silent panels before ordering.
-        // Gracefully omitted on retry if a fallback model doesn't support thinkingConfig.
         generationConfig.thinkingConfig = {
-          thinkingLevel: 'LOW',
+          thinkingLevel: targetThinkingLevel,
         };
       }
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        spec.model
+        model
       )}:generateContent`;
 
       const res = await fetch(url, {
@@ -424,10 +437,10 @@ async function requestPageAnalysisDirectFromBrowser(
 
       const bodyText = await res.text();
       if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
-          throw new Error('INVALID_API_KEY');
-        }
-        if (res.status === 400 && bodyText.includes('API_KEY_INVALID')) {
+        if (
+          res.status === 401 ||
+          (res.status === 400 && bodyText.includes('API_KEY_INVALID'))
+        ) {
           throw new Error('INVALID_API_KEY');
         }
         if (
@@ -435,7 +448,7 @@ async function requestPageAnalysisDirectFromBrowser(
           res.status === 400 &&
           bodyText.toLowerCase().includes('thinking')
         ) {
-          return await callDirectModelOnce(spec, false);
+          return await callDirectModelOnce(model, false);
         }
         throw new Error(`HTTP_${res.status}`);
       }
@@ -462,10 +475,10 @@ async function requestPageAnalysisDirectFromBrowser(
   let responseText = '';
   let invalidKeyError = false;
 
-  for (let i = 0; i < DIRECT_FALLBACK_MODELS.length; i++) {
-    const spec = DIRECT_FALLBACK_MODELS[i];
+  for (let i = 0; i < modelChain.length; i++) {
+    const model = modelChain[i];
     try {
-      responseText = await callDirectModelOnce(spec, true);
+      responseText = await callDirectModelOnce(model, true);
       if (responseText) break;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '';
@@ -473,7 +486,7 @@ async function requestPageAnalysisDirectFromBrowser(
         invalidKeyError = true;
         break;
       }
-      if (i < DIRECT_FALLBACK_MODELS.length - 1) {
+      if (i < modelChain.length - 1) {
         await new Promise((r) => setTimeout(r, 350));
       }
     }
@@ -512,11 +525,13 @@ async function requestPageAnalysisDirectFromBrowser(
 
 const OPENAI_FALLBACK_MODELS = ['gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4o'] as const;
 const PUTER_FALLBACK_MODELS = [
+  'google/gemini-4-hydrogen',
   'google/gemini-2.5-flash',
   'gpt-4o-mini',
   'gpt-4.1-mini',
 ] as const;
 const OPENROUTER_FALLBACK_MODELS = [
+  'google/gemini-4-hydrogen',
   'google/gemini-2.5-flash',
   'openai/gpt-4.1-mini',
   'openai/gpt-4o-mini',
