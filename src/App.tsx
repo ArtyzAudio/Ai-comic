@@ -4,12 +4,14 @@ import type {
   ComicMeta,
   ComicPage,
   PaddingMode,
+  PanelFocusMode,
   ReadingDirection,
   ReadingMode,
   TransitionSpeed,
 } from './types/comic';
 import {
   buildComicId,
+  clearComicAnalyses,
   deleteComic,
   getAllComics,
   getComicMeta,
@@ -245,6 +247,13 @@ export default function App() {
     isPuterSignedIn()
   );
   const [oauthToast, setOauthToast] = useState<string | null>(null);
+  const [fallbackWarningToast, setFallbackWarningToast] = useState<
+    string | null
+  >(null);
+  const fallbackToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const analysisResetEpochRef = useRef<number>(0);
   const [showApiKeyModal, setShowApiKeyModal] = useState<boolean>(
     () => isStaticHostingEnvironment() && !hasAnyConfiguredAiKey()
   );
@@ -411,6 +420,9 @@ export default function App() {
     return () => {
       retryTimersRef.current.forEach((timer) => clearTimeout(timer));
       retryTimersRef.current.clear();
+      if (fallbackToastTimerRef.current) {
+        clearTimeout(fallbackToastTimerRef.current);
+      }
     };
   }, []);
 
@@ -648,6 +660,7 @@ export default function App() {
       }
 
       inFlightPagesRef.current.add(targetPageIndex);
+      const launchEpoch = analysisResetEpochRef.current;
       lastLaunchAtRef.current = Date.now();
       setAnalyzingPages(Array.from(inFlightPagesRef.current));
 
@@ -675,6 +688,11 @@ export default function App() {
           rollingContext: currentMeta.rollingContext,
         });
 
+        // Discard stale in-flight completion if user triggered "Re-analyze Entire Comic"
+        if (analysisResetEpochRef.current !== launchEpoch) {
+          return;
+        }
+
         // Strict guard: NEVER cache an empty/invalid analysis
         if (
           !analysis ||
@@ -682,6 +700,19 @@ export default function App() {
           analysis.panels.length === 0
         ) {
           throw new Error(getTranslations(loadSavedLanguage()).errAiNoPanels);
+        }
+
+        if (analysis.fallbackWarning) {
+          const warnMsg = getTranslations(loadSavedLanguage()).aiFallbackToast(
+            analysis.fallbackWarning
+          );
+          setFallbackWarningToast(warnMsg);
+          if (fallbackToastTimerRef.current) {
+            clearTimeout(fallbackToastTimerRef.current);
+          }
+          fallbackToastTimerRef.current = setTimeout(() => {
+            setFallbackWarningToast(null);
+          }, 8000);
         }
 
         await savePageAnalysis(
@@ -708,7 +739,10 @@ export default function App() {
             const doneCount = next.filter(
               (p) =>
                 Boolean(p.analysis) &&
-                !isUnverifiedSinglePanelPage(p.index, p.analysis)
+                !isUnverifiedSinglePanelPage(p.index, p.analysis, {
+                  width: p.width,
+                  height: p.height,
+                })
             ).length;
             setActiveComic((c) =>
               c ? {...c, analyzedCount: doneCount} : null
@@ -741,7 +775,12 @@ export default function App() {
         await refreshLibraryList();
       } catch (err: unknown) {
         // NEVER call savePageAnalysis on error — keep failed pages retryable!
-        if (activeComicRef.current?.id !== currentMeta.id) return;
+        if (
+          analysisResetEpochRef.current !== launchEpoch ||
+          activeComicRef.current?.id !== currentMeta.id
+        ) {
+          return;
+        }
 
         const msg =
           err instanceof Error
@@ -895,6 +934,49 @@ export default function App() {
     setQueueTick((t) => t + 1);
   }, []);
 
+  const handleReanalyzeEntireComic = useCallback(async () => {
+    const currentMeta = activeComicRef.current;
+    if (!currentMeta) return;
+
+    analysisResetEpochRef.current += 1;
+    clearBackgroundTracking();
+    await clearComicAnalyses(currentMeta.id);
+
+    setPages((prev) =>
+      prev.map((p) => ({
+        ...p,
+        analysis: undefined,
+        status: 'pending' as const,
+        errorMessage: undefined,
+      }))
+    );
+    setActiveComic((prev) =>
+      prev
+        ? {
+            ...prev,
+            analyzedCount: 0,
+            rollingContext: {
+              previousSummary: '',
+              characterGlossary: {},
+              tone: prev.rollingContext?.tone || '',
+            },
+          }
+        : null
+    );
+    setActivePanelIndex(
+      readingMode === 'cinema_zoom' && showFullPageFirst ? -1 : 0
+    );
+    setActiveFocusIndex(0);
+    setIsQueuePaused(false);
+    setQueueTick((t) => t + 1);
+    await refreshLibraryList();
+  }, [
+    clearBackgroundTracking,
+    readingMode,
+    showFullPageFirst,
+    refreshLibraryList,
+  ]);
+
   // Pre-decode next page image in background after current glide finishes for zero-stutter page flips
   useEffect(() => {
     if (!activeComic || pages.length === 0) return;
@@ -999,7 +1081,7 @@ export default function App() {
         pageNaturalH: natH,
         readingScale: panelSizeSettings.readingScale,
         readingDirection: currentReadingDir,
-        focusTallPanelText: readerRegime.focusTallPanelText,
+        panelFocusMode: readerRegime.panelFocusMode,
         showOversizedPanelOverview: readerRegime.showOversizedPanelOverview,
       });
     },
@@ -1009,7 +1091,7 @@ export default function App() {
       viewportDims.h,
       panelSizeSettings.readingScale,
       currentReadingDir,
-      readerRegime.focusTallPanelText,
+      readerRegime.panelFocusMode,
       readerRegime.showOversizedPanelOverview,
     ]
   );
@@ -1485,7 +1567,11 @@ export default function App() {
 
   const analyzedCount = pages.filter(
     (p) =>
-      Boolean(p.analysis) && !isUnverifiedSinglePanelPage(p.index, p.analysis)
+      Boolean(p.analysis) &&
+      !isUnverifiedSinglePanelPage(p.index, p.analysis, {
+        width: p.width,
+        height: p.height,
+      })
   ).length;
   const failedCount = pages.filter((p) => p.status === 'error').length;
   const isAllAnalyzed = analyzedCount >= pages.length;
@@ -1495,7 +1581,10 @@ export default function App() {
   const isCurrentPageUnanalyzed = Boolean(
     currentPage &&
       (!currentPage.analysis ||
-        isUnverifiedSinglePanelPage(currentPageIndex, currentPage.analysis))
+        isUnverifiedSinglePanelPage(currentPageIndex, currentPage.analysis, {
+          width: currentPage.width || currentPageDims.w,
+          height: currentPage.height || currentPageDims.h,
+        }))
   );
   const currentPageError =
     currentPage?.status === 'error' ? currentPage.errorMessage : undefined;
@@ -1636,7 +1725,7 @@ export default function App() {
           activeFocusIndex={activeFocusIndex}
           peekFullPage={peekFullPage}
           reduceMotion={readerRegime.reduceMotion}
-          focusTallPanelText={readerRegime.focusTallPanelText}
+          panelFocusMode={readerRegime.panelFocusMode}
           showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
@@ -1656,7 +1745,7 @@ export default function App() {
           activePanelIndex={Math.max(0, activePanelIndex)}
           activeFocusIndex={activeFocusIndex}
           peekFullPage={peekFullPage}
-          focusTallPanelText={readerRegime.focusTallPanelText}
+          panelFocusMode={readerRegime.panelFocusMode}
           showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
@@ -1673,7 +1762,7 @@ export default function App() {
           page={currentPage}
           activePanelIndex={Math.max(0, activePanelIndex)}
           activeFocusIndex={activeFocusIndex}
-          focusTallPanelText={readerRegime.focusTallPanelText}
+          panelFocusMode={readerRegime.panelFocusMode}
           showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
@@ -1835,6 +1924,24 @@ export default function App() {
             onClick={() => setShowIosFullscreenToast(false)}
             aria-label={tr.dismissToast}
             className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* 2d. AI MODEL FALLBACK DIAGNOSTIC TOAST (Never let 400/403/404 downgrades go silent!) */}
+      {fallbackWarningToast && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="fixed top-12 left-1/2 -translate-x-1/2 z-50 mt-safe max-w-[92vw] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-amber-950/95 border border-amber-400/50 text-xs text-amber-100 shadow-2xl flex items-center gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 text-amber-300 shrink-0" />
+          <span className="leading-snug truncate">{fallbackWarningToast}</span>
+          <button
+            onClick={() => setFallbackWarningToast(null)}
+            aria-label={tr.dismissToast}
+            className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-amber-200 hover:text-white shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -2155,60 +2262,84 @@ export default function App() {
                 </div>
               )}
 
-              {/* Focus Text in Tall Panels + Reduce Motion toggles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-slate-200 font-semibold text-xs">
-                      {tr.focusTallPanelTextLabel}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {tr.focusTallPanelTextHint}
-                    </div>
+              {/* Restraint-First 3-Mode Panel Focus Selector (Smart | Simple | Close Text) */}
+              {readingMode !== 'smart_grid' && readingMode !== 'full_page' && (
+                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-slate-200 font-semibold text-xs">
+                      {tr.panelFocusModeTitle}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {readerRegime.panelFocusMode === 'simple'
+                        ? tr.panelFocusSimpleHint
+                        : readerRegime.panelFocusMode === 'close'
+                          ? tr.panelFocusCloseHint
+                          : tr.panelFocusSmartHint}
+                    </span>
                   </div>
-                  <button
-                    onClick={() =>
-                      updateReaderRegime({
-                        focusTallPanelText: !readerRegime.focusTallPanelText,
-                      })
-                    }
-                    className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
-                      readerRegime.focusTallPanelText
-                        ? 'bg-amber-400 text-[#09090D]'
-                        : 'bg-white/10 text-slate-300'
-                    }`}
-                  >
-                    {readerRegime.focusTallPanelText ? tr.on : tr.off}
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        {id: 'smart', label: tr.panelFocusSmart},
+                        {id: 'simple', label: tr.panelFocusSimple},
+                        {id: 'close', label: tr.panelFocusClose},
+                      ] as Array<{id: PanelFocusMode; label: string}>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          updateReaderRegime({
+                            panelFocusMode: opt.id,
+                            focusTallPanelText: opt.id !== 'simple',
+                          })
+                        }
+                        className={`py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                          readerRegime.panelFocusMode === opt.id
+                            ? 'bg-amber-400 text-[#09090D]'
+                            : 'bg-white/5 hover:bg-white/10 text-slate-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+              )}
 
-                {readerRegime.focusTallPanelText && (
-                  <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-slate-200 font-semibold text-xs">
-                        {tr.showOversizedPanelOverviewLabel}
+              {/* Show Full Tall Panel First + Reduce Motion toggles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {readerRegime.panelFocusMode !== 'simple' &&
+                  readingMode !== 'smart_grid' &&
+                  readingMode !== 'full_page' && (
+                    <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-slate-200 font-semibold text-xs">
+                          {tr.showOversizedPanelOverviewLabel}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {tr.showOversizedPanelOverviewHint}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-400">
-                        {tr.showOversizedPanelOverviewHint}
-                      </div>
+                      <button
+                        onClick={() =>
+                          updateReaderRegime({
+                            showOversizedPanelOverview:
+                              !readerRegime.showOversizedPanelOverview,
+                          })
+                        }
+                        className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                          readerRegime.showOversizedPanelOverview
+                            ? 'bg-amber-400 text-[#09090D]'
+                            : 'bg-white/10 text-slate-300'
+                        }`}
+                      >
+                        {readerRegime.showOversizedPanelOverview
+                          ? tr.on
+                          : tr.off}
+                      </button>
                     </div>
-                    <button
-                      onClick={() =>
-                        updateReaderRegime({
-                          showOversizedPanelOverview:
-                            !readerRegime.showOversizedPanelOverview,
-                        })
-                      }
-                      className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
-                        readerRegime.showOversizedPanelOverview
-                          ? 'bg-amber-400 text-[#09090D]'
-                          : 'bg-white/10 text-slate-300'
-                      }`}
-                    >
-                      {readerRegime.showOversizedPanelOverview ? tr.on : tr.off}
-                    </button>
-                  </div>
-                )}
+                  )}
 
                 <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
                   <div>
@@ -2476,9 +2607,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* AI Queue Progress & Actions */}
+              {/* AI Queue Progress, Model Attribution Pill & Re-analyze Actions */}
               <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 text-slate-300 font-mono-num text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5 text-slate-300 font-mono-num text-[11px]">
                   {isAnyAnalyzing && (
                     <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
                   )}
@@ -2493,6 +2624,18 @@ export default function App() {
                     </strong>
                     /{pages.length}
                   </span>
+                  {currentPage?.analysis?.analyzedByModel && (
+                    <span
+                      title={currentPage.analysis.fallbackWarning || undefined}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                        currentPage.analysis.fallbackWarning
+                          ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                          : 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300'
+                      }`}
+                    >
+                      {tr.analyzedByBadge(currentPage.analysis.analyzedByModel)}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1 flex-wrap">
@@ -2543,6 +2686,17 @@ export default function App() {
                       }`}
                     />
                     <span>{tr.rescanPage(currentPageIndex + 1)}</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      void handleReanalyzeEntireComic();
+                    }}
+                    title={tr.reanalyzeEntireComicTooltip}
+                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-amber-400/30 text-amber-200 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3 text-amber-400" />
+                    <span>{tr.reanalyzeEntireComic}</span>
                   </button>
                 </div>
               </div>

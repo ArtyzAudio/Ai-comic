@@ -1,0 +1,757 @@
+import type {Box2D, ComicPanel, PageAnalysis, TextBox} from '../src/types/comic';
+import {
+  buildGeminiGenerateContentRequest,
+  CURRENT_ANALYSIS_VERSION,
+  extractGeminiCandidateText,
+  GEMINI_BALANCED_MODELS,
+  GEMINI_MAX_MODELS,
+} from '../src/services/aiAnalyzer';
+import {
+  computeBoxesUnionArea,
+  resolveTextSafePanels,
+  snapPanelBoxesToPixelGrid,
+  type PageLuminanceGrid,
+} from '../src/services/panelGeometry';
+import {
+  computePanelFocusStops,
+  computeWholePanelCamera,
+} from '../src/services/cameraEngine';
+
+let passedTests = 0;
+
+function assert(condition: boolean, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(`ASSERTION FAILED: ${message}`);
+  }
+}
+
+function runTest(name: string, fn: () => void): void {
+  fn();
+  passedTests++;
+  console.log(`  PASS [${passedTests}] ${name}`);
+}
+
+function boxIntersectionArea(a: Box2D, b: Box2D): number {
+  const y1 = Math.max(a[0], b[0]);
+  const x1 = Math.max(a[1], b[1]);
+  const y2 = Math.min(a[2], b[2]);
+  const x2 = Math.min(a[3], b[3]);
+  if (y2 <= y1 || x2 <= x1) return 0;
+  return (y2 - y1) * (x2 - x1);
+}
+
+function boxArea(b: Box2D): number {
+  return Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+}
+
+console.log('=== ComiX AI v10 Architecture Verification Suite ===\n');
+
+// ---------------------------------------------------------------------------
+// 1. Constant Physical Reading Scale: Single Page vs Double-Page Spread
+// ---------------------------------------------------------------------------
+runTest(
+  'Single page vs double-page spread produces IDENTICAL idealScale letter height',
+  () => {
+    const samplePanel = {
+      id: 'p1',
+      index: 0,
+      raw_box: [50, 50, 420, 460] as Box2D,
+      safe_box: [50, 50, 420, 460] as Box2D,
+      text_boxes: [],
+      is_splash: false,
+    };
+
+    const singleCam = computeWholePanelCamera({
+      panel: samplePanel,
+      totalPanelsOnPage: 4,
+      stageW: 1920,
+      stageH: 1200,
+      viewportW: 1920,
+      viewportH: 1200,
+      pageNaturalW: 1988,
+      pageNaturalH: 3056,
+      readingScale: 138,
+    });
+
+    const spreadPanel = {
+      ...samplePanel,
+      raw_box: [50, 50, 420, 255] as Box2D,
+      safe_box: [50, 50, 420, 255] as Box2D,
+    };
+
+    const spreadCam = computeWholePanelCamera({
+      panel: spreadPanel,
+      totalPanelsOnPage: 8,
+      stageW: 1920,
+      stageH: 1200,
+      viewportW: 1920,
+      viewportH: 1200,
+      pageNaturalW: 3976,
+      pageNaturalH: 3056,
+      readingScale: 138,
+    });
+
+    assert(
+      Math.abs(singleCam.idealScale - spreadCam.idealScale) < 1e-9,
+      `Expected identical idealScale, got single=${singleCam.idealScale} vs spread=${spreadCam.idealScale}`
+    );
+    assert(
+      Math.abs(singleCam.scale - spreadCam.scale) < 1e-9,
+      `Expected identical final scale on unconstrained panels, got single=${singleCam.scale} vs spread=${spreadCam.scale}`
+    );
+    assert(
+      Math.abs(singleCam.renderedPageH - spreadCam.renderedPageH) < 1e-6,
+      `Expected identical renderedPageH, got ${singleCam.renderedPageH} vs ${spreadCam.renderedPageH}`
+    );
+  }
+);
+
+// ---------------------------------------------------------------------------
+// 2. Phantom Bubbles-Only Panel Merger (Page 8 "THE SCION. THE OTHER. THE BRIDE.")
+// ---------------------------------------------------------------------------
+runTest(
+  'Phantom bubbles-only panel (>= 55% text union area adjacent <= 40 units to real panel) merges & disappears',
+  () => {
+    // Also verify computeBoxesUnionArea does not double-count overlapping bubbles
+    const overlapUnion = computeBoxesUnionArea([
+      [100, 100, 200, 300],
+      [100, 200, 200, 400],
+    ]);
+    assert(
+      overlapUnion === 100 * 300,
+      `Expected exact union area 30000 without double-counting, got ${overlapUnion}`
+    );
+
+    const page8Analysis: PageAnalysis = {
+      is_splash: false,
+      layout_type: 'single_standard',
+      text_boxes: [
+        {id: 't_p1', box_2d: [50, 60, 130, 340], kind: 'bubble'},
+        // Two speech bubbles inside phantom panel p_phantom covering ~62% of its area
+        {id: 't_scion_1', box_2d: [425, 545, 495, 760], kind: 'bubble'},
+        {id: 't_scion_2', box_2d: [498, 565, 560, 815], kind: 'bubble'},
+        {id: 't_char_reply', box_2d: [820, 560, 910, 860], kind: 'bubble'},
+      ],
+      panels: [
+        {
+          id: 'p1',
+          box_2d: [30, 40, 390, 960],
+          text_ids: ['t_p1'],
+          story_beat: 'Spider-Man leaps over incoming energy blast',
+        },
+        {
+          id: 'p2_left',
+          box_2d: [420, 40, 960, 495],
+          text_ids: [],
+          story_beat: 'Silent reaction shot of Kaine turning',
+        },
+        {
+          // Phantom bubbles-only box (area = 145 * 290 = 42,050 < 120,000; text union = 29,265 -> 69.6% >= 55%)
+          // Positioned 34 units above p3_speaker (tests >25 and <=40 distance range!)
+          id: 'p_phantom',
+          box_2d: [420, 535, 565, 825],
+          text_ids: ['t_scion_1', 't_scion_2'],
+          story_beat: 'Floating bubbles: THE SCION. THE OTHER. THE BRIDE.',
+        },
+        {
+          id: 'p3_speaker',
+          box_2d: [599, 520, 960, 960],
+          text_ids: ['t_char_reply'],
+          story_beat: 'Inheritor names the totems below',
+        },
+      ],
+      reading_order: ['p1', 'p2_left', 'p_phantom', 'p3_speaker'],
+      analyzedDirection: 'ltr',
+      analysisVersion: CURRENT_ANALYSIS_VERSION,
+      analyzedAt: Date.now(),
+    };
+
+    const resolved = resolveTextSafePanels(page8Analysis, 'normal', 'ltr', {
+      width: 1988,
+      height: 3056,
+    });
+
+    assert(
+      resolved.length === 3,
+      `Expected 3 resolved panels after phantom merge, got ${resolved.length} (${resolved.map((p) => p.id).join(', ')})`
+    );
+    assert(
+      !resolved.some((p) => p.id === 'p_phantom'),
+      'Phantom panel p_phantom should disappear completely from resolved panels'
+    );
+    assert(
+      resolved.map((p) => p.id).join(',') === 'p1,p2_left,p3_speaker',
+      `Expected reading order p1,p2_left,p3_speaker, got ${resolved.map((p) => p.id).join(',')}`
+    );
+
+    const mergedSpeaker = resolved.find((p) => p.id === 'p3_speaker')!;
+    const ownedIds = new Set(mergedSpeaker.text_boxes.map((t) => t.id));
+    assert(
+      ownedIds.has('t_scion_1') &&
+        ownedIds.has('t_scion_2') &&
+        ownedIds.has('t_char_reply'),
+      `Expected p3_speaker to own merged phantom bubbles, got ${Array.from(ownedIds).join(',')}`
+    );
+    assert(
+      mergedSpeaker.safe_box[0] <= 425 - 18,
+      `Expected p3_speaker safe_box top (${mergedSpeaker.safe_box[0]}) to enclose merged top bubble (425) + 18 margin`
+    );
+  }
+);
+
+// ---------------------------------------------------------------------------
+// 3. Protruding Gutter Bubble Enclosure (Silk "NEED THIS." poking into empty gutter)
+// ---------------------------------------------------------------------------
+runTest(
+  'Protruding gutter bubble is 100% enclosed inside safe_box with >= 18 positive margin and NEVER trimmed',
+  () => {
+    // Test BOTH explicit link AND unlinked protruding bubble poking 75 units above a short 180-tall strip!
+    for (const explicitlyLinked of [true, false]) {
+      const silkAnalysis: PageAnalysis = {
+        is_splash: false,
+        layout_type: 'single_standard',
+        text_boxes: [
+          {id: 't_top_panel', box_2d: [50, 70, 125, 360], kind: 'bubble'},
+          // Silk's bubble pokes 72 units upward into the empty white horizontal gutter (y=368..455)
+          // above Panel B's top border (y=440..620, height=180 -> addedHeightRatio = 40% > old 38% cap!)
+          {id: 't_silk_need_this', box_2d: [368, 520, 455, 860], kind: 'bubble'},
+        ],
+        panels: [
+          {
+            id: 'p_top',
+            box_2d: [30, 40, 310, 960],
+            text_ids: ['t_top_panel'],
+            story_beat: 'Peter swings past tower',
+          },
+          {
+            id: 'p_silk_strip',
+            box_2d: [440, 40, 620, 960],
+            text_ids: explicitlyLinked ? ['t_silk_need_this'] : [],
+            story_beat: 'Silk leaps forward thinking NEED THIS',
+          },
+        ],
+        reading_order: ['p_top', 'p_silk_strip'],
+        analyzedDirection: 'ltr',
+        analysisVersion: CURRENT_ANALYSIS_VERSION,
+        analyzedAt: Date.now(),
+      };
+
+      const resolved = resolveTextSafePanels(silkAnalysis, 'normal', 'ltr');
+      assert(
+        resolved.length === 2,
+        `Expected 2 panels (explicit=${explicitlyLinked}), got ${resolved.length}`
+      );
+      const silkPanel = resolved.find((p) => p.id === 'p_silk_strip')!;
+      assert(
+        silkPanel.text_boxes.some((t) => t.id === 't_silk_need_this'),
+        `Silk panel must own t_silk_need_this (explicit=${explicitlyLinked})`
+      );
+      assert(
+        silkPanel.safe_box[0] <= 368 - 18,
+        `Expected top safe_box <= ${368 - 18}, got ${silkPanel.safe_box[0]} (explicit=${explicitlyLinked})`
+      );
+      assert(
+        silkPanel.safe_box[1] <= 520 - 18 &&
+          silkPanel.safe_box[2] >= 455 + 18 &&
+          silkPanel.safe_box[3] >= 860 + 18,
+        `Expected 100% enclosure + 18 margin around t_silk_need_this, got ${silkPanel.safe_box.join(',')}`
+      );
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// 4. Neighbor-Owned Bubble (>= 75% inside Panel B) NEVER Duplicated into Panel A
+// ---------------------------------------------------------------------------
+runTest(
+  'Neighbor-owned bubble (>= 75% inside Panel B) is NEVER duplicated into Panel A and Panel A trims padding cleanly',
+  () => {
+    const neighborAnalysis: PageAnalysis = {
+      is_splash: false,
+      layout_type: 'single_standard',
+      text_boxes: [
+        {id: 't_a', box_2d: [80, 70, 160, 320], kind: 'bubble'},
+        // Bubble sits 88% inside Panel B (x=504..780), poking slightly to x=492 near Panel A's right edge (x=485)
+        {id: 't_b_neighbor', box_2d: [120, 492, 220, 780], kind: 'bubble'},
+      ],
+      panels: [
+        {
+          id: 'panel_a',
+          box_2d: [40, 40, 480, 485],
+          text_ids: ['t_a'],
+          story_beat: 'Hero looks right',
+        },
+        {
+          id: 'panel_b',
+          box_2d: [40, 504, 480, 960],
+          text_ids: ['t_b_neighbor'],
+          story_beat: 'Villain answers from right panel',
+        },
+      ],
+      reading_order: ['panel_a', 'panel_b'],
+      analyzedDirection: 'ltr',
+      analysisVersion: CURRENT_ANALYSIS_VERSION,
+      analyzedAt: Date.now(),
+    };
+
+    const resolved = resolveTextSafePanels(neighborAnalysis, 'extra', 'ltr');
+    const panelA = resolved.find((p) => p.id === 'panel_a')!;
+    const panelB = resolved.find((p) => p.id === 'panel_b')!;
+
+    assert(
+      !panelA.text_boxes.some((t) => t.id === 't_b_neighbor'),
+      'Panel A must NEVER duplicate neighbor Panel B bubble'
+    );
+    assert(
+      panelB.text_boxes.some((t) => t.id === 't_b_neighbor'),
+      'Panel B must own its bubble'
+    );
+    assert(
+      panelA.safe_box[3] <= 492,
+      `Panel A right padding (${panelA.safe_box[3]}) must trim back before Panel B bubble (492)`
+    );
+    assert(
+      panelB.safe_box[1] <= 492 - 18,
+      `Panel B left safe_box (${panelB.safe_box[1]}) must enclose 100% of its bubble + margin`
+    );
+  }
+);
+
+// ---------------------------------------------------------------------------
+// 5. Establishing Background Panel + 2 Corner Insets (Page 10 Ruined City)
+// ---------------------------------------------------------------------------
+runTest(
+  'Large establishing background panel with 2 corner insets preserves all 3 panels and separates bubble ownership',
+  () => {
+    const page10Analysis: PageAnalysis = {
+      is_splash: false,
+      layout_type: 'complex_custom',
+      text_boxes: [
+        {id: 't_sky_caption', box_2d: [70, 420, 150, 690], kind: 'caption'},
+        {id: 't_city_dialogue', box_2d: [430, 380, 530, 640], kind: 'bubble'},
+        // Top-left inset bubble (intentionally omitted from text_ids & poking 6 units above inset top to test inset-priority rule!)
+        {id: 't_inset_tl_bub', box_2d: [44, 70, 125, 295], kind: 'bubble'},
+        // Bottom-right inset bubble (even if AI accidentally listed it on BOTH establishing and inset!)
+        {id: 't_inset_br_bub', box_2d: [725, 705, 815, 930], kind: 'bubble'},
+      ],
+      panels: [
+        {
+          id: 'p_inset_tl',
+          box_2d: [50, 50, 290, 320],
+          text_ids: [],
+          story_beat: 'Close-up radio call in top-left corner inset',
+        },
+        {
+          id: 'p_establishing_city',
+          box_2d: [20, 20, 980, 980],
+          text_ids: ['t_sky_caption', 't_city_dialogue', 't_inset_br_bub'],
+          story_beat: 'Wide ruined city skyline after explosion',
+        },
+        {
+          id: 'p_inset_br',
+          box_2d: [700, 680, 955, 955],
+          text_ids: ['t_inset_br_bub'],
+          story_beat: 'Survivor emerging from rubble in bottom-right inset',
+        },
+      ],
+      reading_order: ['p_inset_tl', 'p_establishing_city', 'p_inset_br'],
+      analyzedDirection: 'ltr',
+      analysisVersion: CURRENT_ANALYSIS_VERSION,
+      analyzedAt: Date.now(),
+    };
+
+    const resolved = resolveTextSafePanels(page10Analysis, 'normal', 'ltr', {
+      width: 3976,
+      height: 3056,
+    });
+
+    assert(
+      resolved.length === 3,
+      `Expected all 3 panels preserved on establishing+insets page, got ${resolved.length}`
+    );
+    assert(
+      resolved.map((p) => p.id).join(',') ===
+        'p_inset_tl,p_establishing_city,p_inset_br',
+      `Expected exact AI reading_order preserved, got ${resolved.map((p) => p.id).join(',')}`
+    );
+
+    const insetTL = resolved.find((p) => p.id === 'p_inset_tl')!;
+    const cityBg = resolved.find((p) => p.id === 'p_establishing_city')!;
+    const insetBR = resolved.find((p) => p.id === 'p_inset_br')!;
+
+    assert(
+      insetTL.text_boxes.map((t) => t.id).join(',') === 't_inset_tl_bub',
+      `Top-left inset must own ONLY t_inset_tl_bub, got ${insetTL.text_boxes.map((t) => t.id).join(',')}`
+    );
+    assert(
+      insetBR.text_boxes.map((t) => t.id).join(',') === 't_inset_br_bub',
+      `Bottom-right inset must own ONLY t_inset_br_bub, got ${insetBR.text_boxes.map((t) => t.id).join(',')}`
+    );
+    const cityTextIds = cityBg.text_boxes.map((t) => t.id).sort().join(',');
+    assert(
+      cityTextIds === 't_city_dialogue,t_sky_caption',
+      `Establishing panel must own ONLY sky/city bubbles, got ${cityTextIds}`
+    );
+    assert(
+      cityBg.safe_box[0] <= 20 &&
+        cityBg.safe_box[1] <= 20 &&
+        cityBg.safe_box[2] >= 980 &&
+        cityBg.safe_box[3] >= 980,
+      `Establishing panel must preserve its FULL outer border, got ${cityBg.safe_box.join(',')}`
+    );
+  }
+);
+
+// ---------------------------------------------------------------------------
+// 6. Pixel Gutter/Border Snapper (< 15ms performance & accuracy + text protection)
+// ---------------------------------------------------------------------------
+runTest(
+  'Pixel gutter/border snapper snaps drifted AI edges to true ink borders in < 15ms and never crosses owned bubbles',
+  () => {
+    const W = 400;
+    const H = 600;
+    const luma = new Uint8Array(W * H).fill(250); // Crisp white comic page gutters
+
+    // Draw panel at exact normalized [200, 50, 480, 950] -> rows [120..288], cols [20..380]
+    const rTop = Math.round(0.2 * (H - 1));
+    const rBot = Math.round(0.48 * (H - 1));
+    const cLeft = Math.round(0.05 * (W - 1));
+    const cRight = Math.round(0.95 * (W - 1));
+
+    for (let r = rTop; r <= rBot; r++) {
+      for (let c = cLeft; c <= cRight; c++) {
+        const isInkBorder =
+          r <= rTop + 2 || r >= rBot - 2 || c <= cLeft + 2 || c >= cRight - 2;
+        luma[r * W + c] = isInkBorder ? 10 : 135;
+      }
+    }
+
+    const grid: PageLuminanceGrid = {width: W, height: H, luma};
+    const driftedPanels: ComicPanel[] = [
+      {
+        id: 'p_drifted',
+        box_2d: [215, 64, 466, 936], // Drifted inward ~1.4-1.5% on all 4 sides
+        text_ids: ['t_protrude'],
+      },
+    ];
+    // Owned bubble sits at xmin = 56 (must never snap left edge inward past 56; true border is 50!)
+    const textBoxes: TextBox[] = [
+      {id: 't_protrude', box_2d: [220, 56, 290, 280], kind: 'bubble'},
+    ];
+
+    const t0 = performance.now();
+    const snapped = snapPanelBoxesToPixelGrid(driftedPanels, textBoxes, grid);
+    const elapsedMs = performance.now() - t0;
+
+    assert(
+      elapsedMs < 15,
+      `Expected pixel border snapping < 15ms, took ${elapsedMs.toFixed(2)}ms`
+    );
+    const [sy1, sx1, sy2, sx2] = snapped[0].box_2d;
+    assert(
+      Math.abs(sy1 - 200) <= 4 &&
+        Math.abs(sx1 - 50) <= 4 &&
+        Math.abs(sy2 - 480) <= 4 &&
+        Math.abs(sx2 - 950) <= 4,
+      `Expected snapped box near [200, 50, 480, 950], got [${sy1}, ${sx1}, ${sy2}, ${sx2}]`
+    );
+  }
+);
+
+// ---------------------------------------------------------------------------
+// 7. Camera Focus Engine: Restraint-First Smart Mode, Tall Columns, Horizontal Strips & Simple Mode
+// ---------------------------------------------------------------------------
+runTest(
+  'Camera focus engine in Smart & Simple modes obeys all 4 ironclad focus rules',
+  () => {
+    // 7a. Normal 4-tier horizontal strip on Page 3 -> MUST produce 0 sub-steps (1 whole-panel stop)
+    //     on BOTH landscape (1920x1200) AND portrait (1200x1920) 11" tablets!
+    const normalStripPanel = {
+      id: 'p_strip',
+      index: 0,
+      raw_box: [40, 40, 255, 960] as Box2D,
+      safe_box: [32, 32, 263, 968] as Box2D,
+      text_boxes: [
+        {id: 't_left', box_2d: [50, 60, 130, 320] as Box2D, kind: 'bubble' as const},
+        {id: 't_right', box_2d: [60, 660, 145, 920] as Box2D, kind: 'bubble' as const},
+      ],
+      is_splash: false,
+    };
+
+    for (const vp of [
+      {w: 1920, h: 1200},
+      {w: 1200, h: 1920},
+    ]) {
+      const stripStops = computePanelFocusStops({
+        panel: normalStripPanel,
+        allPanelsOnPage: [normalStripPanel],
+        totalPanelsOnPage: 4,
+        stageW: vp.w,
+        stageH: vp.h,
+        viewportW: vp.w,
+        viewportH: vp.h,
+        pageNaturalW: 1988,
+        pageNaturalH: 3056,
+        readingScale: 138,
+        readingDirection: 'ltr',
+        panelFocusMode: 'smart',
+        showOversizedPanelOverview: true,
+      });
+
+      assert(
+        stripStops.length === 1 && !stripStops[0].isPanelOverview,
+        `Expected 1 calm whole-panel stop on normal horizontal strip at ${vp.w}x${vp.h}, got ${stripStops.length} stops`
+      );
+    }
+
+    // 7b. Giant 100%-tall panel (Solus / Page 33 column) with top & bottom dialogue clusters:
+    //     - In Smart mode: Overview -> 2 crisp zoomed stops, NEVER 0 ownTextBoxes!
+    //     - In Simple mode: Strictly 1 stop!
+    const tallSolusPanel = {
+      id: 'p_solus_tall',
+      index: 0,
+      raw_box: [20, 40, 980, 480] as Box2D,
+      safe_box: [12, 32, 988, 488] as Box2D,
+      text_boxes: [
+        {id: 't_top', box_2d: [40, 60, 145, 360] as Box2D, kind: 'bubble' as const},
+        {id: 't_bot', box_2d: [790, 110, 910, 440] as Box2D, kind: 'bubble' as const},
+      ],
+      is_splash: false,
+    };
+
+    const smartTallStops = computePanelFocusStops({
+      panel: tallSolusPanel,
+      allPanelsOnPage: [tallSolusPanel],
+      totalPanelsOnPage: 3,
+      stageW: 1920,
+      stageH: 1200,
+      viewportW: 1920,
+      viewportH: 1200,
+      pageNaturalW: 1988,
+      pageNaturalH: 3056,
+      readingScale: 138,
+      readingDirection: 'ltr',
+      panelFocusMode: 'smart',
+      showOversizedPanelOverview: true,
+    });
+
+    assert(
+      smartTallStops.length === 3 && Boolean(smartTallStops[0].isPanelOverview),
+      `Expected Overview + 2 focus stops on 100%-tall Solus column in Smart mode, got ${smartTallStops.length}`
+    );
+
+    const zoomStopsOnly = smartTallStops.slice(1);
+    for (const st of zoomStopsOnly) {
+      const hasOwnedBubble = tallSolusPanel.text_boxes.some(
+        (tb) =>
+          boxIntersectionArea(st.focusBox, tb.box_2d) /
+            Math.max(1, boxArea(tb.box_2d)) >=
+          0.85
+      );
+      assert(
+        hasOwnedBubble,
+        `Focus stop [${st.focusBox.join(',')}] MUST contain at least 1 ownTextBox!`
+      );
+      assert(
+        st.focusBox[1] === tallSolusPanel.safe_box[1] &&
+          st.focusBox[3] === tallSolusPanel.safe_box[3],
+        `Tall vertical column focus stop should keep full column width, got [${st.focusBox.join(',')}]`
+      );
+    }
+
+    // Simple mode -> strictly 1 stop
+    const simpleTallStops = computePanelFocusStops({
+      panel: tallSolusPanel,
+      allPanelsOnPage: [tallSolusPanel],
+      totalPanelsOnPage: 3,
+      stageW: 1920,
+      stageH: 1200,
+      viewportW: 1920,
+      viewportH: 1200,
+      pageNaturalW: 1988,
+      pageNaturalH: 3056,
+      readingScale: 138,
+      readingDirection: 'ltr',
+      panelFocusMode: 'simple',
+      showOversizedPanelOverview: true,
+    });
+    assert(
+      simpleTallStops.length === 1 && !simpleTallStops[0].isPanelOverview,
+      `Expected strictly 1 stop in Simple mode, got ${simpleTallStops.length}`
+    );
+
+    // 7c. Giant textless tall panel (e.g. silent robot fist reveal) -> strictly 1 stop (0 sub-stops)
+    const silentTallPanel = {...tallSolusPanel, text_boxes: []};
+    const silentStops = computePanelFocusStops({
+      panel: silentTallPanel,
+      allPanelsOnPage: [silentTallPanel],
+      totalPanelsOnPage: 3,
+      stageW: 1920,
+      stageH: 1200,
+      viewportW: 1920,
+      viewportH: 1200,
+      pageNaturalW: 1988,
+      pageNaturalH: 3056,
+      readingScale: 138,
+      readingDirection: 'ltr',
+      panelFocusMode: 'smart',
+      showOversizedPanelOverview: true,
+    });
+    assert(
+      silentStops.length === 1,
+      `Silent oversized panel with 0 text_boxes must NEVER generate focus sub-stops`
+    );
+
+    // 7d. Wide double-page spread horizontal strip (or narrow phone) -> NEVER chops top or bottom vertically!
+    const spreadStripStops = computePanelFocusStops({
+      panel: normalStripPanel,
+      allPanelsOnPage: [normalStripPanel],
+      totalPanelsOnPage: 6,
+      stageW: 1280,
+      stageH: 800,
+      viewportW: 1280,
+      viewportH: 800,
+      pageNaturalW: 3976,
+      pageNaturalH: 3056,
+      readingScale: 138,
+      readingDirection: 'ltr',
+      panelFocusMode: 'smart',
+      showOversizedPanelOverview: true,
+    });
+    assert(
+      spreadStripStops.length === 3 && Boolean(spreadStripStops[0].isPanelOverview),
+      `Expected Overview + Left + Right stops on wide double-page spread strip, got ${spreadStripStops.length}`
+    );
+    for (const st of spreadStripStops.slice(1)) {
+      assert(
+        st.focusBox[0] === normalStripPanel.safe_box[0] &&
+          st.focusBox[2] === normalStripPanel.safe_box[2],
+        `Horizontal strip focus stop [${st.focusBox.join(',')}] MUST preserve 100% vertical height [${normalStripPanel.safe_box[0]}..${normalStripPanel.safe_box[2]}]`
+      );
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// 8. Gemini 4 Verified Request Payload & Thought-Part Stripping
+// ---------------------------------------------------------------------------
+runTest(
+  'Gemini 4 request builder produces strictly valid Gemini 4 payload with no HTTP 400 hazards',
+  () => {
+    assert(
+      CURRENT_ANALYSIS_VERSION === 10,
+      `Expected CURRENT_ANALYSIS_VERSION === 10, got ${CURRENT_ANALYSIS_VERSION}`
+    );
+    assert(
+      GEMINI_BALANCED_MODELS.join(',') ===
+        'gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite',
+      `Unexpected GEMINI_BALANCED_MODELS: ${GEMINI_BALANCED_MODELS.join(',')}`
+    );
+    assert(
+      GEMINI_MAX_MODELS.join(',') ===
+        'gemini-4-neon,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite',
+      `Unexpected GEMINI_MAX_MODELS: ${GEMINI_MAX_MODELS.join(',')}`
+    );
+
+    const validLevels = new Set(['low', 'medium', 'high', 'xhigh']);
+
+    const singleReq = buildGeminiGenerateContentRequest({
+      model: 'gemini-4-hydrogen',
+      cleanBase64: 'AAAA',
+      mimeType: 'image/jpeg',
+      accuracyMode: 'balanced',
+      payload: {
+        imageBase64: 'AAAA',
+        mimeType: 'image/jpeg',
+        pageIndex: 2,
+        readingDirection: 'ltr',
+        forceSlice: false,
+        isSpread: false,
+      },
+    });
+
+    const genCfgSingle = singleReq.generationConfig as Record<string, unknown>;
+    const thinkingSingle = genCfgSingle.thinkingConfig as {
+      thinkingLevel?: string;
+      thinkingBudget?: unknown;
+    };
+    assert(
+      Boolean(thinkingSingle?.thinkingLevel) &&
+        validLevels.has(thinkingSingle.thinkingLevel!) &&
+        thinkingSingle.thinkingLevel === 'low',
+      `Expected thinkingLevel 'low' for single page Balanced on gemini-4-hydrogen, got ${JSON.stringify(thinkingSingle)}`
+    );
+    assert(
+      thinkingSingle.thinkingBudget === undefined &&
+        genCfgSingle.temperature === undefined &&
+        genCfgSingle.topP === undefined &&
+        genCfgSingle.topK === undefined,
+      'Gemini 4 generationConfig must NOT include thinkingBudget, temperature, topP, or topK'
+    );
+
+    const spreadReq = buildGeminiGenerateContentRequest({
+      model: 'gemini-4-neon',
+      cleanBase64: 'AAAA',
+      mimeType: 'image/jpeg',
+      accuracyMode: 'max',
+      payload: {
+        imageBase64: 'AAAA',
+        mimeType: 'image/jpeg',
+        pageIndex: 9,
+        readingDirection: 'ltr',
+        forceSlice: false,
+        isSpread: true,
+      },
+    });
+    assert(
+      spreadReq.generationConfig.thinkingConfig?.thinkingLevel === 'medium',
+      `Expected thinkingLevel 'medium' on spread / Max Smart, got ${spreadReq.generationConfig.thinkingConfig?.thinkingLevel}`
+    );
+
+    const legacyFallbackReq = buildGeminiGenerateContentRequest({
+      model: 'gemini-3.8-flash',
+      cleanBase64: 'AAAA',
+      mimeType: 'image/jpeg',
+      accuracyMode: 'balanced',
+      payload: {
+        imageBase64: 'AAAA',
+        mimeType: 'image/jpeg',
+        pageIndex: 2,
+        readingDirection: 'ltr',
+        forceSlice: false,
+        isSpread: false,
+      },
+    });
+    assert(
+      legacyFallbackReq.generationConfig.thinkingConfig === undefined,
+      'Legacy 3.x fallback request should omit Gemini-4 thinkingConfig to avoid 400s'
+    );
+
+    // Verify thought parts with stray braces never pollute extracted JSON text
+    const extracted = extractGeminiCandidateText({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                thought: true,
+                text: 'Let me check panel {p1} and bubble {t1} carefully...',
+              },
+              {
+                text: '{"is_splash":false,"layout_type":"single_standard"}',
+              },
+            ],
+          },
+        },
+      ],
+    });
+    assert(
+      extracted === '{"is_splash":false,"layout_type":"single_standard"}',
+      `Thought parts must be stripped cleanly, got: ${extracted}`
+    );
+  }
+);
+
+console.log(
+  `\nALL ${passedTests}/${passedTests} VERIFICATION TESTS PASSED 100%!\n`
+);

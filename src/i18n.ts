@@ -151,6 +151,13 @@ export interface Translations {
   reduceMotionHint: string;
   focusTallPanelTextLabel: string;
   focusTallPanelTextHint: string;
+  panelFocusModeTitle: string;
+  panelFocusSmart: string;
+  panelFocusSmartHint: string;
+  panelFocusSimple: string;
+  panelFocusSimpleHint: string;
+  panelFocusClose: string;
+  panelFocusCloseHint: string;
   showOversizedPanelOverviewLabel: string;
   showOversizedPanelOverviewHint: string;
 
@@ -212,6 +219,10 @@ export interface Translations {
   resume: string;
   finishMissing: string;
   rescanPage: (page: number) => string;
+  reanalyzeEntireComic: string;
+  reanalyzeEntireComicTooltip: string;
+  analyzedByBadge: (model: string) => string;
+  aiFallbackToast: (warning: string) => string;
   customApiKeyLabel: string;
   directModeBadge: string;
   needApiKeyBadge: string;
@@ -371,6 +382,13 @@ const EN: Translations = {
   reduceMotionHint: 'Use calm zero-pan cross-dissolve on every transition',
   focusTallPanelTextLabel: 'Auto-Focus Small Text',
   focusTallPanelTextHint: 'Smartly frame dialogue clusters inside wide or tall panels',
+  panelFocusModeTitle: 'Panel Focus Mode',
+  panelFocusSmart: 'Smart',
+  panelFocusSmartHint: '1 tap per normal panel · zooms text only on truly oversized/dense panels',
+  panelFocusSimple: 'Simple (1 Tap = 1 Panel)',
+  panelFocusSimpleHint: 'Strictly 1 tap per whole panel everywhere — zero sub-zooms',
+  panelFocusClose: 'Close Text (Small Screens)',
+  panelFocusCloseHint: 'Sensitive text magnification for narrow phone screens & wide strips',
   showOversizedPanelOverviewLabel: 'Show Full Tall Panel First',
   showOversizedPanelOverviewHint: 'Show the entire tall/oversized panel before zooming into text clusters',
 
@@ -434,6 +452,10 @@ const EN: Translations = {
   resume: 'Resume',
   finishMissing: 'Finish missing',
   rescanPage: (page) => `Rescan p. ${page}`,
+  reanalyzeEntireComic: 'Re-analyze Entire Comic',
+  reanalyzeEntireComicTooltip: 'Clear cached AI analyses for this comic and re-analyze all pages fresh',
+  analyzedByBadge: (model) => `Analyzed by: ${model}`,
+  aiFallbackToast: (warning) => `AI Model Fallback: ${warning}`,
   customApiKeyLabel: 'Gemini API Key:',
   directModeBadge: 'Direct (browser)',
   needApiKeyBadge: 'Key needed',
@@ -593,6 +615,13 @@ const RU: Translations = {
   reduceMotionHint: 'Спокойный кроссфейд без скольжения камеры на всех переходах',
   focusTallPanelTextLabel: 'Приближать мелкий текст',
   focusTallPanelTextHint: 'Умный фокус на кластеры диалогов в широких и высоких кадрах',
+  panelFocusModeTitle: 'Фокус на кадрах',
+  panelFocusSmart: 'Умный',
+  panelFocusSmartHint: '1 клик на обычный кадр · зум текста только на гигантских/плотных кадрах',
+  panelFocusSimple: 'Простой (1 клик = 1 кадр)',
+  panelFocusSimpleHint: 'Строго 1 клик на весь кадр везде — без под-зумов',
+  panelFocusClose: 'Крупный текст (Телефоны)',
+  panelFocusCloseHint: 'Чувствительное приближение текста для узких экранов и полос',
   showOversizedPanelOverviewLabel: 'Сначала весь высокий кадр',
   showOversizedPanelOverviewHint: 'Показывать весь высокий кадр целиком перед приближением к диалогам',
 
@@ -656,6 +685,10 @@ const RU: Translations = {
   resume: 'Продолжить',
   finishMissing: 'Доделать пропущенные',
   rescanPage: (page) => `Пересканировать стр. ${page}`,
+  reanalyzeEntireComic: 'Пересканировать весь комикс',
+  reanalyzeEntireComicTooltip: 'Очистить кэш ИИ-нарезки этого выпуска и заново проанализировать все страницы',
+  analyzedByBadge: (model) => `Модель: ${model}`,
+  aiFallbackToast: (warning) => `Запасная модель ИИ: ${warning}`,
   customApiKeyLabel: 'Gemini API Key:',
   directModeBadge: 'Прямой режим (браузер)',
   needApiKeyBadge: 'Нужен ключ',

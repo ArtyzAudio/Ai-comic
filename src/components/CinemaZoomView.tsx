@@ -4,6 +4,7 @@ import type {
   CinemaTransitionStyle,
   ComicPage,
   PaddingMode,
+  PanelFocusMode,
   ReadingDirection,
   ResolvedPanel,
   TransitionSpeed,
@@ -31,8 +32,8 @@ interface CinemaZoomViewProps {
   peekFullPage: boolean;
   /** Forces 100% zero-pan calm cross-dissolve on all transitions (Anti-Dizziness) */
   reduceMotion: boolean;
-  /** Auto-focus dialogue clusters inside oversized/tall panels */
-  focusTallPanelText: boolean;
+  /** 3-mode restraint-first focus engine ('smart' | 'simple' | 'close') */
+  panelFocusMode: PanelFocusMode;
   showOversizedPanelOverview: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
@@ -140,7 +141,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   activeFocusIndex,
   peekFullPage,
   reduceMotion,
-  focusTallPanelText,
+  panelFocusMode,
   showOversizedPanelOverview,
   panelSizeSettings,
   paddingMode,
@@ -436,7 +437,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           pageNaturalH: displayedPage.h,
           readingScale: panelSizeSettings.readingScale,
           readingDirection,
-          focusTallPanelText,
+          panelFocusMode,
           showOversizedPanelOverview,
         });
         const nextCam =
@@ -507,7 +508,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     peekFullPage,
     transitionStyle,
     reduceMotion,
-    focusTallPanelText,
+    panelFocusMode,
     showOversizedPanelOverview,
   ]);
 
@@ -563,7 +564,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         pageNaturalH: displayedPage.h,
         readingScale: panelSizeSettings.readingScale,
         readingDirection,
-        focusTallPanelText,
+        panelFocusMode,
         showOversizedPanelOverview,
       }),
     [
@@ -574,7 +575,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       displayedPage.h,
       panelSizeSettings.readingScale,
       readingDirection,
-      focusTallPanelText,
+      panelFocusMode,
       showOversizedPanelOverview,
     ]
   );

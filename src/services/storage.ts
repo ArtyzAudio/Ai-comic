@@ -147,6 +147,38 @@ export async function updateComicDirection(
   }
 }
 
+export async function clearComicAnalyses(comicId: string): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction(['comics', 'pages'], 'readwrite');
+  const pageStore = tx.objectStore('pages');
+  const allPages = (await pageStore
+    .index('by-comic')
+    .getAll(comicId)) as StoredPageRecord[];
+
+  for (const record of allPages) {
+    record.analysis = undefined;
+    record.status = 'pending';
+    record.errorMessage = undefined;
+    await pageStore.put(record);
+  }
+
+  const comic = (await tx
+    .objectStore('comics')
+    .get(comicId)) as ComicMeta | undefined;
+  if (comic) {
+    comic.analyzedCount = 0;
+    comic.rollingContext = {
+      previousSummary: '',
+      characterGlossary: {},
+      tone: comic.rollingContext?.tone || '',
+    };
+    comic.updatedAt = Date.now();
+    await tx.objectStore('comics').put(comic);
+  }
+
+  await tx.done;
+}
+
 export async function deleteComic(comicId: string): Promise<void> {
   const db = await getDB();
   const tx = db.transaction(['comics', 'pages'], 'readwrite');

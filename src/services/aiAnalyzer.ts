@@ -11,8 +11,12 @@ import type {
 import {getTranslations, loadSavedLanguage} from '../i18n';
 import {isPuterSignedIn} from './puterAuth';
 import {getCustomOpenRouterApiKey} from './openRouterAuth';
+import {
+  snapPanelBoxesToPixelGrid,
+  type PageLuminanceGrid,
+} from './panelGeometry';
 
-export const CURRENT_ANALYSIS_VERSION = 9;
+export const CURRENT_ANALYSIS_VERSION = 10;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 export const AI_PROVIDER_STORAGE_KEY = 'comix_ai_provider_v1';
 export const CUSTOM_OPENAI_KEY_STORAGE_KEY = 'comix_openai_api_key';
@@ -20,6 +24,20 @@ export const AI_ACCURACY_MODE_STORAGE_KEY = 'comix_ai_accuracy_mode_v1';
 
 export type AiProvider = 'puter' | 'openrouter' | 'gemini' | 'openai';
 export type AiAccuracyMode = 'balanced' | 'max';
+export type Gemini4ThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh';
+
+export const GEMINI_BALANCED_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+] as const;
+
+export const GEMINI_MAX_MODELS = [
+  'gemini-4-neon',
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+] as const;
 
 export function getAiAccuracyMode(): AiAccuracyMode {
   if (typeof window === 'undefined') return 'balanced';
@@ -168,11 +186,43 @@ function normalizeBox(raw: unknown, fallback: Box2D): Box2D {
   return [ymin, xmin, ymax, xmax];
 }
 
+function extractLuminanceGridFromImage(
+  img: HTMLImageElement,
+  natW: number,
+  natH: number
+): PageLuminanceGrid | undefined {
+  try {
+    const maxSampleSide = 440;
+    const ratio = Math.min(1, maxSampleSide / Math.max(natW, natH));
+    const sw = Math.max(48, Math.round(natW * ratio));
+    const sh = Math.max(48, Math.round(natH * ratio));
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = sw;
+    sampleCanvas.height = sh;
+    const sCtx = sampleCanvas.getContext('2d', {willReadFrequently: true});
+    if (!sCtx) return undefined;
+
+    sCtx.fillStyle = '#FFFFFF';
+    sCtx.fillRect(0, 0, sw, sh);
+    sCtx.drawImage(img, 0, 0, sw, sh);
+
+    const rgba = sCtx.getImageData(0, 0, sw, sh).data;
+    const luma = new Uint8Array(sw * sh);
+    for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
+      luma[i] = (77 * rgba[p] + 150 * rgba[p + 1] + 29 * rgba[p + 2]) >> 8;
+    }
+    return {width: sw, height: sh, luma};
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * Downscales high-res comic pages on an offscreen <canvas> before sending to Gemini Vision:
- * - Double-page spreads (naturalWidth > naturalHeight * 1.05): max 1600px JPEG (quality 0.78)
- *   so Gemini sees every speech bubble on dense 12-panel spreads with crystal clarity!
- * - Single pages: max 1280px JPEG (quality 0.74).
+ * Downscales high-res comic pages on an offscreen <canvas> before sending to Gemini 4 Vision:
+ * - Double-page spreads (naturalWidth > naturalHeight * 1.05): max 2200px JPEG (quality 0.82)
+ *   so Gemini 4 can read tiny Marvel/DC lettering across 10-14 panel spreads!
+ * - Single pages: max 1500px JPEG (quality 0.82).
+ * Also samples a fast (< 2ms) 440px grayscale luminance grid for pixel-accurate border snapping.
  * The original high-resolution image remains completely untouched for display & cropping!
  */
 export async function downscaleImageForAI(
@@ -183,6 +233,7 @@ export async function downscaleImageForAI(
   naturalWidth: number;
   naturalHeight: number;
   isSpread: boolean;
+  luminanceGrid?: PageLuminanceGrid;
 }> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -191,8 +242,8 @@ export async function downscaleImageForAI(
         const natW = img.naturalWidth || img.width || 900;
         const natH = img.naturalHeight || img.height || 1350;
         const isSpread = natW > natH * 1.05;
-        const maxDimension = isSpread ? 1600 : 1280;
-        const quality = isSpread ? 0.78 : 0.74;
+        const maxDimension = isSpread ? 2200 : 1500;
+        const quality = 0.82;
 
         let targetW = natW;
         let targetH = natH;
@@ -203,6 +254,8 @@ export async function downscaleImageForAI(
           targetW = Math.max(1, Math.round(targetW * ratio));
           targetH = Math.max(1, Math.round(targetH * ratio));
         }
+
+        const luminanceGrid = extractLuminanceGridFromImage(img, natW, natH);
 
         const canvas = document.createElement('canvas');
         canvas.width = targetW;
@@ -215,6 +268,7 @@ export async function downscaleImageForAI(
             naturalWidth: natW,
             naturalHeight: natH,
             isSpread,
+            luminanceGrid,
           });
           return;
         }
@@ -230,6 +284,7 @@ export async function downscaleImageForAI(
           naturalWidth: natW,
           naturalHeight: natH,
           isSpread,
+          luminanceGrid,
         });
       } catch {
         resolve({
@@ -254,7 +309,7 @@ export async function downscaleImageForAI(
   });
 }
 
-interface PageAnalysisRequestPayload {
+export interface PageAnalysisRequestPayload {
   imageBase64: string;
   mimeType: string;
   pageIndex: number;
@@ -264,21 +319,7 @@ interface PageAnalysisRequestPayload {
   previousPageContext?: string;
 }
 
-const GEMINI_BALANCED_MODELS = [
-  'gemini-4-hydrogen',
-  'gemini-4-neon',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-] as const;
-
-const GEMINI_MAX_MODELS = [
-  'gemini-4-neon',
-  'gemini-4-hydrogen',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-] as const;
-
-function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
+export function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
   const {
     pageIndex,
     readingDirection,
@@ -297,27 +338,35 @@ function buildPromptAndSchema(payload: PageAnalysisRequestPayload) {
     : '';
 
   const spreadDirective = isSpread
-    ? `\nDOUBLE-PAGE SPREAD: Classify layout_type as "spread_left_then_right" (finish ${readingDirection === 'rtl' ? 'RIGHT' : 'LEFT'} page top-to-bottom before ${readingDirection === 'rtl' ? 'LEFT' : 'RIGHT'} page) OR "spread_across_gutter" (widescreen rows across spine) OR "complex_custom".`
+    ? `\nDOUBLE-PAGE SPREAD: Classify layout_type as "spread_left_then_right" (finish ${readingDirection === 'rtl' ? 'RIGHT' : 'LEFT'} page top-to-bottom before ${readingDirection === 'rtl' ? 'LEFT' : 'RIGHT'} page) OR "spread_across_gutter" (widescreen tiers flowing across the center spine) OR "complex_custom".`
     : '';
 
   const forceSliceDirective = forceSlice
-    ? `\nFORCE SLICE: This page has multiple panels — set is_splash to false and return EVERY individual panel.`
+    ? `\nFORCE SLICE OVERRIDE: This page contains multiple distinct story panels — set is_splash to false and return EVERY individual panel.`
     : '';
 
-  const promptText = `Analyze comic Page #${pageIndex + 1}.
+  const promptText = `You are a veteran Marvel/DC comic book editor. Analyze comic Page #${pageIndex + 1}.
 BASE READING DIRECTION: ${dirInstruction}.${prevContextDirective}${spreadDirective}
-Return ONLY strict JSON with 0-1000 normalized bounding boxes [ymin, xmin, ymax, xmax].
+Return ONLY strict JSON with 0-1000 normalized coordinates [ymin, xmin, ymax, xmax].
 
-6 CORE EDITORIAL RULES:
-1. REAL PANELS ONLY (INCLUDING STYLIZED BORDERS & SILENT PANELS): Detect every distinct story panel — whether framed by straight black lines, white gutters, OR stylized dividers like black smoke, energy bursts, or borderless scene shifts (NEVER merge 3-4 separate story moments separated by smoke/krackle into 1 mega-panel!). NEVER skip silent/visual-only or SFX-only panels. Set is_splash to true ONLY for a cover, credits page, or true single illustration with no separate story panels.
-2. NO PHANTOM "BUBBLES-ONLY" PANELS: NEVER create a fake panel box containing ONLY floating speech bubbles without the character/scene they belong to! Every speech bubble belongs to its speaker's real panel.
-3. FULL ESTABLISHING BACKGROUND PANELS WITH CORNER INSETS: When a single large scenic/establishing panel (e.g., ruined cityscape, group shot) has 1-2 smaller framed inset boxes sitting on top of its corners, give the establishing panel its FULL outer artwork border (and give each inset box its own separate panel — overlapping boxes are allowed ONLY for true insets over a background scene).
-4. NEVER SLICE A CONTINUOUS SINGLE-BORDER PANEL: Do not split ONE unbroken single-bordered tall column into arbitrary halves cutting through a character or bubble.
-5. ACCURATE READING ORDER (reading_order): Read ALL text and visual action (story_beat) FIRST, then order panels by TRUE narrative flow:
-   - Check dialogue continuations ("--", "...", Q&A) and visual cause -> effect.
-   - Nested Sub-Column Rule: When a horizontal row has a vertical stack of smaller panels on the ${readingDirection === 'rtl' ? 'right' : 'left'} beside a taller panel on the ${readingDirection === 'rtl' ? 'left' : 'right'}, read the ENTIRE vertical stack top-to-bottom FIRST before moving to the tall panel (and vice versa if the tall panel comes first).
-   - Double-Page Spreads: Decide from the actual story & gutters whether one page finishes completely before the other ("spread_left_then_right") or rows flow across the spine ("spread_across_gutter").
-6. COMPLETE BUBBLE COVERAGE: Detect EVERY speech bubble, caption, and major title in text_boxes ({ id, box_2d, kind: "bubble" | "caption" | "title" }) and link each to its owning panel's text_ids (do NOT link inset-panel bubbles to the background panel) so no edge or gutter-protruding bubble is ever cut off.${forceSliceDirective}`;
+COMIC GRAMMAR & GEOMETRY RULES (ZERO CONTRADICTIONS):
+1. EVERY REAL STORY PANEL (INCLUDING STYLIZED BORDERS & SILENT PANELS):
+   - Detect every distinct story panel whether separated by straight black ink borders, white/black gutters, OR stylized dividers such as black smoke, Kirby-krackle clouds, fire, energy bursts, or borderless scene shifts (NEVER merge 3-4 separate story moments divided by smoke/clouds into 1 mega-panel!).
+   - Textless, silent reaction, visual-reveal (e.g. giant robot fist, explosion), and SFX-only panels are FIRST-CLASS panels — include every single one with text_ids: [].
+   - NEVER slice a single unbroken continuous panel border into artificial halves.
+   - Set is_splash to true ONLY for a cover, credits page, or true single-moment full-page illustration with no separate story panels.
+2. ZERO PHANTOM "BUBBLES-ONLY" PANELS:
+   - NEVER create a panel box that encloses ONLY speech bubbles or captions without the speaker/artwork scene they belong to! Every speech bubble belongs to its speaker's real artwork panel, even when the bubble pokes across a border into an empty gutter.
+3. FULL ESTABLISHING BACKGROUND PANEL + SEPARATE CORNER INSETS:
+   - When a large scenic/establishing panel (e.g. ruined city, wide battle) has 1-2 smaller framed inset panels sitting on top of its corners/edges, return the FULL outer border of the establishing background panel AND separate panels for each inset.
+   - Keep inset speech bubbles/captions in text_ids of ONLY their inset panel, and sky/background bubbles/captions in text_ids of ONLY the establishing panel.
+4. COMPLETE TEXT & PROTRUDING BUBBLE COVERAGE (text_boxes):
+   - Detect EVERY speech/thought bubble, narration caption, and prominent narrative title in text_boxes ({ id, box_2d, kind: "bubble" | "caption" | "title" }), tightly enclosing the full bubble/caption perimeter including any part protruding into white/black gutters.
+   - Link each text_box ID to its single true owning panel's text_ids.
+5. STORY-PROVEN READING ORDER (story_beat + reading_order):
+   - For each panel write a concise 8-12 word story_beat capturing dialogue continuations ("--", "...", Q&A) and visual cause -> effect.
+   - Nested Sub-Column Rule: When a vertical stack of 2+ smaller panels sits beside a taller panel in the same horizontal band, finish the ENTIRE vertical sub-column top-to-bottom BEFORE moving across horizontally (${readingDirection === 'rtl' ? 'finish right stack top-to-bottom before moving left' : 'finish left stack top-to-bottom before moving right'}).
+   - Double-Page Spreads: Prove from dialogue continuations, panel borders at x=500, and visual action whether one page finishes completely top-to-bottom first ("spread_left_then_right") or widescreen rows read across the spine ("spread_across_gutter").${forceSliceDirective}`;
 
   const responseSchema = {
     type: 'OBJECT',
@@ -368,174 +417,98 @@ Return ONLY strict JSON with 0-1000 normalized bounding boxes [ymin, xmin, ymax,
   return {promptText, responseSchema};
 }
 
+export function isGemini4Model(model: string): boolean {
+  return model.toLowerCase().startsWith('gemini-4-');
+}
+
+export function resolveGemini4ThinkingLevel(params: {
+  accuracyMode: AiAccuracyMode;
+  isSpread: boolean;
+  forceSlice: boolean;
+}): Gemini4ThinkingLevel {
+  return params.accuracyMode === 'max' || params.isSpread || params.forceSlice
+    ? 'medium'
+    : 'low';
+}
+
 /**
- * Optional Direct-from-Browser Gemini REST API call for 100% Free Static Hosting
- * (Netlify / Vercel / GitHub Pages) when the user sets their own Gemini API Key in Settings -> «Ещё».
- * Uses the exact same prompt, JSON schema, and model fallback chain as server.ts!
+ * Pure verified Gemini REST request builder:
+ * - Strictly valid Gemini 4 `thinkingLevel` ('low' | 'medium' | 'high' | 'xhigh') — NEVER 'minimal'
+ *   and NEVER legacy `thinkingBudget` or unsupported `temperature`/`topP` sampling params that trigger HTTP 400!
+ * - Omits Gemini-4-only `thinkingConfig` on legacy 3.x fallback models so fallbacks never 400.
  */
-async function requestPageAnalysisDirectFromBrowser(
-  apiKey: string,
-  payload: PageAnalysisRequestPayload
-): Promise<Record<string, unknown>> {
-  const cleanBase64 = payload.imageBase64.includes('base64,')
-    ? payload.imageBase64.split('base64,')[1]
-    : payload.imageBase64;
-  const {promptText, responseSchema} = buildPromptAndSchema(payload);
-
-  const accuracyMode = getAiAccuracyMode();
-  const modelChain =
-    accuracyMode === 'max' ? GEMINI_MAX_MODELS : GEMINI_BALANCED_MODELS;
-  const targetThinkingLevel: 'LOW' | 'MEDIUM' =
-    accuracyMode === 'max' || payload.isSpread ? 'MEDIUM' : 'LOW';
-
-  const callDirectModelOnce = async (
-    model: string,
-    includeThinking: boolean
-  ): Promise<string> => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 25000);
-
-    try {
-      const generationConfig: Record<string, unknown> = {
-        responseMimeType: 'application/json',
-        responseSchema,
-      };
-      if (includeThinking) {
-        generationConfig.thinkingConfig = {
-          thinkingLevel: targetThinkingLevel,
-        };
-      }
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent`;
-
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: payload.mimeType || 'image/jpeg',
-                    data: cleanBase64,
-                  },
-                },
-                {text: promptText},
-              ],
-            },
-          ],
-          generationConfig,
-        }),
-        signal: controller.signal,
-      });
-
-      const bodyText = await res.text();
-      if (!res.ok) {
-        if (
-          res.status === 401 ||
-          (res.status === 400 && bodyText.includes('API_KEY_INVALID'))
-        ) {
-          throw new Error('INVALID_API_KEY');
-        }
-        if (
-          includeThinking &&
-          res.status === 400 &&
-          bodyText.toLowerCase().includes('thinking')
-        ) {
-          return await callDirectModelOnce(model, false);
-        }
-        throw new Error(`HTTP_${res.status}`);
-      }
-
-      const json = JSON.parse(bodyText) as {
-        candidates?: Array<{
-          content?: {parts?: Array<{text?: string}>};
-        }>;
-      };
-      const text =
-        json.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text || '')
-          .join('')
-          .trim() || '';
-      if (!text) {
-        throw new Error('EMPTY_RESPONSE');
-      }
-      return text;
-    } finally {
-      window.clearTimeout(timer);
-    }
+export function buildGeminiGenerateContentRequest(params: {
+  model: string;
+  cleanBase64: string;
+  mimeType: string;
+  payload: PageAnalysisRequestPayload;
+  accuracyMode: AiAccuracyMode;
+}): {
+  contents: Array<{
+    parts: Array<
+      {inlineData: {mimeType: string; data: string}} | {text: string}
+    >;
+  }>;
+  generationConfig: {
+    responseMimeType: 'application/json';
+    responseSchema: Record<string, unknown>;
+    thinkingConfig?: {thinkingLevel: Gemini4ThinkingLevel};
+  };
+} {
+  const {promptText, responseSchema} = buildPromptAndSchema(params.payload);
+  const generationConfig: {
+    responseMimeType: 'application/json';
+    responseSchema: Record<string, unknown>;
+    thinkingConfig?: {thinkingLevel: Gemini4ThinkingLevel};
+  } = {
+    responseMimeType: 'application/json',
+    responseSchema,
   };
 
-  let responseText = '';
-  let invalidKeyError = false;
-
-  for (let i = 0; i < modelChain.length; i++) {
-    const model = modelChain[i];
-    try {
-      responseText = await callDirectModelOnce(model, true);
-      if (responseText) break;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg === 'INVALID_API_KEY') {
-        invalidKeyError = true;
-        break;
-      }
-      if (i < modelChain.length - 1) {
-        await new Promise((r) => setTimeout(r, 350));
-      }
-    }
+  if (isGemini4Model(params.model)) {
+    generationConfig.thinkingConfig = {
+      thinkingLevel: resolveGemini4ThinkingLevel({
+        accuracyMode: params.accuracyMode,
+        isSpread: params.payload.isSpread,
+        forceSlice: params.payload.forceSlice,
+      }),
+    };
   }
-
-  if (invalidKeyError) {
-    throw new Error(getTranslations(loadSavedLanguage()).errAiInvalidKey);
-  }
-
-  if (!responseText) {
-    throw new Error(getTranslations(loadSavedLanguage()).errAiOverloaded);
-  }
-
-  let rawText = responseText
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  const firstBrace = rawText.indexOf('{');
-  const lastBrace = rawText.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-    rawText = rawText.slice(firstBrace, lastBrace + 1);
-  }
-
-  const parsed = JSON.parse(rawText) as Record<string, unknown>;
-  const parsedPanels = Array.isArray(parsed.panels) ? parsed.panels : [];
-  const safeIsSplash =
-    payload.forceSlice || parsedPanels.length >= 2
-      ? false
-      : Boolean(parsed.is_splash);
 
   return {
-    ...parsed,
-    is_splash: safeIsSplash,
+    contents: [
+      {
+        parts: [
+          {
+            inlineData: {
+              mimeType: params.mimeType || 'image/jpeg',
+              data: params.cleanBase64,
+            },
+          },
+          {text: promptText},
+        ],
+      },
+    ],
+    generationConfig,
   };
 }
 
-const OPENAI_FALLBACK_MODELS = ['gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4o'] as const;
-const PUTER_FALLBACK_MODELS = [
-  'google/gemini-4-hydrogen',
-  'google/gemini-2.5-flash',
-  'gpt-4o-mini',
-  'gpt-4.1-mini',
-] as const;
-const OPENROUTER_FALLBACK_MODELS = [
-  'google/gemini-4-hydrogen',
-  'google/gemini-2.5-flash',
-  'openai/gpt-4.1-mini',
-  'openai/gpt-4o-mini',
-] as const;
+/**
+ * Extracts non-thought JSON response text from a Gemini `generateContent` payload,
+ * filtering out `{ thought: true }` parts so internal thoughts never corrupt JSON parsing.
+ */
+export function extractGeminiCandidateText(json: {
+  candidates?: Array<{
+    content?: {parts?: Array<{text?: string; thought?: boolean}>};
+  }>;
+}): string {
+  const parts = json.candidates?.[0]?.content?.parts || [];
+  return parts
+    .filter((p) => !p.thought)
+    .map((p) => p.text || '')
+    .join('')
+    .trim();
+}
 
 function parseModelJsonPayload(
   responseText: string,
@@ -559,6 +532,182 @@ function parseModelJsonPayload(
     is_splash: safeIsSplash,
   };
 }
+
+/**
+ * Direct-from-Browser Gemini REST API call for 100% Free Static Hosting (GitHub Pages / PWA).
+ * Surfaces exact model attribution (`analyzedByModel`) and explicit fallback warnings (`fallbackWarning`)
+ * whenever a Gemini 4 model fails with 400/403/404 or downgrades to a fallback model.
+ */
+async function requestPageAnalysisDirectFromBrowser(
+  apiKey: string,
+  payload: PageAnalysisRequestPayload
+): Promise<Record<string, unknown>> {
+  const cleanBase64 = payload.imageBase64.includes('base64,')
+    ? payload.imageBase64.split('base64,')[1]
+    : payload.imageBase64;
+
+  const accuracyMode = getAiAccuracyMode();
+  const modelChain =
+    accuracyMode === 'max' ? GEMINI_MAX_MODELS : GEMINI_BALANCED_MODELS;
+
+  const callDirectModelOnce = async (model: string): Promise<string> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 28000);
+
+    try {
+      const requestBody = buildGeminiGenerateContentRequest({
+        model,
+        cleanBase64,
+        mimeType: payload.mimeType || 'image/jpeg',
+        payload,
+        accuracyMode,
+      });
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent`;
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+
+      const bodyText = await res.text();
+      if (!res.ok) {
+        let apiErrDetail = bodyText.slice(0, 260);
+        try {
+          const errObj = JSON.parse(bodyText) as {
+            error?: {message?: string; status?: string};
+          };
+          if (errObj?.error?.message) {
+            apiErrDetail = `${errObj.error.status || res.status}: ${errObj.error.message}`;
+          }
+        } catch {
+          // Keep raw snippet
+        }
+
+        if (
+          res.status === 401 ||
+          (res.status === 400 && bodyText.includes('API_KEY_INVALID'))
+        ) {
+          console.error(
+            `[ComiX AI] Invalid Gemini API key on page #${payload.pageIndex + 1} (${model}):`,
+            apiErrDetail
+          );
+          throw new Error('INVALID_API_KEY');
+        }
+
+        console.warn(
+          `[ComiX AI] Gemini model "${model}" returned HTTP ${res.status} on page #${payload.pageIndex + 1}:`,
+          apiErrDetail
+        );
+        throw new Error(`HTTP_${res.status}: ${apiErrDetail}`);
+      }
+
+      const json = JSON.parse(bodyText) as {
+        candidates?: Array<{
+          content?: {parts?: Array<{text?: string; thought?: boolean}>};
+        }>;
+      };
+      const text = extractGeminiCandidateText(json);
+      if (!text) {
+        console.warn(
+          `[ComiX AI] Gemini model "${model}" returned empty candidate text on page #${payload.pageIndex + 1}.`
+        );
+        throw new Error('EMPTY_RESPONSE');
+      }
+      return text;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  let parsedPayload: Record<string, unknown> | null = null;
+  let succeededModel = '';
+  let invalidKeyError = false;
+  const failedAttempts: Array<{model: string; reason: string}> = [];
+
+  for (let i = 0; i < modelChain.length; i++) {
+    const model = modelChain[i];
+    try {
+      const responseText = await callDirectModelOnce(model);
+      parsedPayload = parseModelJsonPayload(responseText, payload.forceSlice);
+      succeededModel = model;
+      break;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === 'INVALID_API_KEY') {
+        invalidKeyError = true;
+        break;
+      }
+      console.warn(
+        `[ComiX AI] Model attempt ${i + 1}/${modelChain.length} ("${model}") failed on page #${payload.pageIndex + 1}:`,
+        msg
+      );
+      failedAttempts.push({model, reason: msg});
+      if (i < modelChain.length - 1) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+  }
+
+  if (invalidKeyError) {
+    throw new Error(getTranslations(loadSavedLanguage()).errAiInvalidKey);
+  }
+
+  if (!parsedPayload || !succeededModel) {
+    throw new Error(getTranslations(loadSavedLanguage()).errAiOverloaded);
+  }
+
+  // Build explicit diagnostic warning if gemini-4-hydrogen failed with 400/403/404 or downgraded below Gemini 4
+  let fallbackWarning: string | undefined;
+  const hydrogenFail = failedAttempts.find(
+    (f) => f.model === 'gemini-4-hydrogen'
+  );
+  const neonFail = failedAttempts.find((f) => f.model === 'gemini-4-neon');
+
+  if (hydrogenFail) {
+    const codeMatch = hydrogenFail.reason.match(/HTTP_(\d{3})/);
+    const codeLabel = codeMatch ? `HTTP ${codeMatch[1]}` : 'error';
+    fallbackWarning = `gemini-4-hydrogen failed (${codeLabel}) → fell back to ${succeededModel}`;
+    console.warn(`[ComiX AI] Fallback active: ${fallbackWarning}`);
+  } else if (
+    neonFail &&
+    (neonFail.reason.startsWith('HTTP_400') ||
+      neonFail.reason.startsWith('HTTP_403') ||
+      neonFail.reason.startsWith('HTTP_404'))
+  ) {
+    const codeMatch = neonFail.reason.match(/HTTP_(\d{3})/);
+    const codeLabel = codeMatch ? `HTTP ${codeMatch[1]}` : 'error';
+    fallbackWarning = `gemini-4-neon unavailable (${codeLabel}) → using ${succeededModel}`;
+    console.warn(`[ComiX AI] Fallback active: ${fallbackWarning}`);
+  }
+
+  return {
+    ...parsedPayload,
+    analyzedByModel: succeededModel,
+    ...(fallbackWarning ? {fallbackWarning} : {}),
+  };
+}
+
+const OPENAI_FALLBACK_MODELS = ['gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4o'] as const;
+const PUTER_FALLBACK_MODELS = [
+  'google/gemini-4-hydrogen',
+  'google/gemini-2.5-flash',
+  'gpt-4o-mini',
+  'gpt-4.1-mini',
+] as const;
+const OPENROUTER_FALLBACK_MODELS = [
+  'google/gemini-4-hydrogen',
+  'google/gemini-2.5-flash',
+  'openai/gpt-4.1-mini',
+  'openai/gpt-4o-mini',
+] as const;
 
 function extractPuterResponseText(res: unknown): string {
   if (typeof res === 'string') return res.trim();
@@ -604,7 +753,9 @@ async function requestPageAnalysisPuterFromBrowser(
     : `data:${payload.mimeType || 'image/jpeg'};base64,${payload.imageBase64}`;
   const {promptText} = buildPromptAndSchema(payload);
 
-  let responseText = '';
+  let parsedPayload: Record<string, unknown> | null = null;
+  let succeededModel = '';
+
   for (let i = 0; i < PUTER_FALLBACK_MODELS.length; i++) {
     const model = PUTER_FALLBACK_MODELS[i];
     try {
@@ -618,25 +769,33 @@ async function requestPageAnalysisPuterFromBrowser(
             ],
           },
         ],
-        {model, temperature: 0.1, max_tokens: 4096}
+        {model, max_tokens: 4096}
       );
       const text = extractPuterResponseText(res);
       if (text) {
-        responseText = text;
+        parsedPayload = parseModelJsonPayload(text, payload.forceSlice);
+        succeededModel = model;
         break;
       }
-    } catch {
+    } catch (err: unknown) {
+      console.warn(
+        `[ComiX AI] Puter model "${model}" failed on page #${payload.pageIndex + 1}:`,
+        err
+      );
       if (i < PUTER_FALLBACK_MODELS.length - 1) {
         await new Promise((r) => setTimeout(r, 350));
       }
     }
   }
 
-  if (!responseText) {
+  if (!parsedPayload) {
     throw new Error(tr.errAiOverloaded);
   }
 
-  return parseModelJsonPayload(responseText, payload.forceSlice);
+  return {
+    ...parsedPayload,
+    analyzedByModel: succeededModel,
+  };
 }
 
 /**
@@ -654,7 +813,7 @@ async function requestPageAnalysisOpenRouterFromBrowser(
 
   const callOpenRouterOnce = async (model: string): Promise<string> => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 25000);
+    const timer = window.setTimeout(() => controller.abort(), 28000);
     try {
       const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -667,7 +826,6 @@ async function requestPageAnalysisOpenRouterFromBrowser(
         },
         body: JSON.stringify({
           model,
-          temperature: 0.1,
           max_tokens: 4096,
           response_format: {type: 'json_object'},
           messages: [
@@ -699,7 +857,7 @@ async function requestPageAnalysisOpenRouterFromBrowser(
         if (res.status === 402) {
           throw new Error('OPENROUTER_QUOTA');
         }
-        throw new Error(`HTTP_${res.status}`);
+        throw new Error(`HTTP_${res.status}: ${bodyText.slice(0, 200)}`);
       }
 
       const json = JSON.parse(bodyText) as {
@@ -713,17 +871,20 @@ async function requestPageAnalysisOpenRouterFromBrowser(
     }
   };
 
-  let responseText = '';
+  let parsedPayload: Record<string, unknown> | null = null;
+  let succeededModel = '';
   let invalidKeyError = false;
   let quotaError = false;
 
   for (let i = 0; i < OPENROUTER_FALLBACK_MODELS.length; i++) {
     const model = OPENROUTER_FALLBACK_MODELS[i];
     try {
-      responseText = await callOpenRouterOnce(model);
-      if (responseText) break;
+      const responseText = await callOpenRouterOnce(model);
+      parsedPayload = parseModelJsonPayload(responseText, payload.forceSlice);
+      succeededModel = model;
+      break;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '';
+      const msg = err instanceof Error ? err.message : String(err);
       if (msg === 'INVALID_API_KEY') {
         invalidKeyError = true;
         break;
@@ -732,6 +893,10 @@ async function requestPageAnalysisOpenRouterFromBrowser(
         quotaError = true;
         break;
       }
+      console.warn(
+        `[ComiX AI] OpenRouter model "${model}" failed on page #${payload.pageIndex + 1}:`,
+        msg
+      );
       if (i < OPENROUTER_FALLBACK_MODELS.length - 1) {
         await new Promise((r) => setTimeout(r, 350));
       }
@@ -740,14 +905,16 @@ async function requestPageAnalysisOpenRouterFromBrowser(
 
   if (invalidKeyError) throw new Error(tr.errAiInvalidKey);
   if (quotaError) throw new Error(tr.errOpenAiQuota);
-  if (!responseText) throw new Error(tr.errAiOverloaded);
+  if (!parsedPayload) throw new Error(tr.errAiOverloaded);
 
-  return parseModelJsonPayload(responseText, payload.forceSlice);
+  return {
+    ...parsedPayload,
+    analyzedByModel: succeededModel,
+  };
 }
 
 /**
  * Direct-from-Browser OpenAI Vision REST API call (ChatGPT / OpenAI provider)
- * for 100% static hosting without a Node.js backend.
  */
 async function requestPageAnalysisOpenAIDirectFromBrowser(
   apiKey: string,
@@ -761,7 +928,7 @@ async function requestPageAnalysisOpenAIDirectFromBrowser(
 
   const callOpenAiModelOnce = async (model: string): Promise<string> => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 25000);
+    const timer = window.setTimeout(() => controller.abort(), 28000);
 
     try {
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -813,7 +980,7 @@ async function requestPageAnalysisOpenAIDirectFromBrowser(
         ) {
           throw new Error('OPENAI_QUOTA_EXCEEDED');
         }
-        throw new Error(`HTTP_${res.status}`);
+        throw new Error(`HTTP_${res.status}: ${bodyText.slice(0, 200)}`);
       }
 
       const json = JSON.parse(bodyText) as {
@@ -831,17 +998,20 @@ async function requestPageAnalysisOpenAIDirectFromBrowser(
     }
   };
 
-  let responseText = '';
+  let parsedPayload: Record<string, unknown> | null = null;
+  let succeededModel = '';
   let invalidKeyError = false;
   let quotaExceededError = false;
 
   for (let i = 0; i < OPENAI_FALLBACK_MODELS.length; i++) {
     const model = OPENAI_FALLBACK_MODELS[i];
     try {
-      responseText = await callOpenAiModelOnce(model);
-      if (responseText) break;
+      const responseText = await callOpenAiModelOnce(model);
+      parsedPayload = parseModelJsonPayload(responseText, payload.forceSlice);
+      succeededModel = model;
+      break;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '';
+      const msg = err instanceof Error ? err.message : String(err);
       if (msg === 'INVALID_API_KEY') {
         invalidKeyError = true;
         break;
@@ -850,6 +1020,10 @@ async function requestPageAnalysisOpenAIDirectFromBrowser(
         quotaExceededError = true;
         break;
       }
+      console.warn(
+        `[ComiX AI] OpenAI model "${model}" failed on page #${payload.pageIndex + 1}:`,
+        msg
+      );
       if (i < OPENAI_FALLBACK_MODELS.length - 1) {
         await new Promise((r) => setTimeout(r, 350));
       }
@@ -862,30 +1036,13 @@ async function requestPageAnalysisOpenAIDirectFromBrowser(
   if (quotaExceededError) {
     throw new Error(tr.errOpenAiQuota);
   }
-  if (!responseText) {
+  if (!parsedPayload) {
     throw new Error(tr.errAiOverloaded);
   }
 
-  let rawText = responseText
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  const firstBrace = rawText.indexOf('{');
-  const lastBrace = rawText.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-    rawText = rawText.slice(firstBrace, lastBrace + 1);
-  }
-
-  const parsed = JSON.parse(rawText) as Record<string, unknown>;
-  const parsedPanels = Array.isArray(parsed.panels) ? parsed.panels : [];
-  const safeIsSplash =
-    payload.forceSlice || parsedPanels.length >= 2
-      ? false
-      : Boolean(parsed.is_splash);
-
   return {
-    ...parsed,
-    is_splash: safeIsSplash,
+    ...parsedPayload,
+    analyzedByModel: succeededModel,
   };
 }
 
@@ -903,7 +1060,6 @@ async function safeParseBackendJson(
     trimmed.startsWith('<') ||
     !contentType.includes('application/json')
   ) {
-    // Attempt JSON.parse only if it actually looks like a JSON object
     if (trimmed.startsWith('{')) {
       try {
         return {
@@ -911,7 +1067,7 @@ async function safeParseBackendJson(
           isNonJsonHtml: false,
         };
       } catch {
-        // Fall through to clean Russian error below
+        // Fall through
       }
     }
     const tr = getTranslations(loadSavedLanguage());
@@ -996,6 +1152,7 @@ async function requestPageAnalysisFromBackend(
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           ...payload,
+          accuracyMode: getAiAccuracyMode(),
           includeTranslation: false,
           rollingContext: {
             previousSummary: '',
@@ -1020,7 +1177,6 @@ async function requestPageAnalysisFromBackend(
       return parsedJson;
     }
 
-    // If static host returned HTML (e.g. SPA fallback index.html on 200/404), stop retrying immediately
     if (isNonJsonHtml && (response.status === 404 || response.status === 200)) {
       backendUnavailableDetected = true;
       throw new Error(tr.errServerUnavailable);
@@ -1084,8 +1240,8 @@ export function getLastPanelStoryBeat(
 
 /**
  * Checks if an existing cached page analysis needs automatic background healing/upgrade:
- * - Any cached multi-panel page or double-page spread from < CURRENT_ANALYSIS_VERSION (v5)
- *   so cached pages cleanly re-analyze with story-aware AI reading_order + never-slice-a-bubble guard.
+ * - Any cached multi-panel page or double-page spread from < CURRENT_ANALYSIS_VERSION (v10)
+ *   upgrades cleanly with verified Gemini 4 + pixel-snapped geometry.
  * - Any unverified legacy 1/1 panel on page > 1 (pageIndex >= 1).
  */
 export function isUnverifiedSinglePanelPage(
@@ -1101,17 +1257,20 @@ export function isUnverifiedSinglePanelPage(
     pageDims?.width && pageDims?.height && pageDims.width > pageDims.height * 1.05
   );
 
-  // Upgrade cached spreads and multi-panel pages from v<5 to v5 (story-aware AI reading_order)
+  // Upgrade cached spreads and multi-panel pages from v<10 to v10
   if (version < CURRENT_ANALYSIS_VERSION && (isKnownSpread || panelCount >= 2)) {
     return true;
   }
 
   if (pageIndex <= 0) return false; // Cover page 1 is allowed to be 1/1
   if (panelCount > 1) return false;
-  if (version >= CURRENT_ANALYSIS_VERSION || analysis.verifiedSplash === true) {
+  if (version >= CURRENT_ANALYSIS_VERSION && analysis.verifiedSplash === true) {
     return false;
   }
-  return true;
+  if (version < CURRENT_ANALYSIS_VERSION) {
+    return true;
+  }
+  return !analysis.verifiedSplash;
 }
 
 export async function analyzeComicPageWithGemini(params: {
@@ -1127,8 +1286,12 @@ export async function analyzeComicPageWithGemini(params: {
   updatedContext: RollingStoryContext;
 }> {
   const tr = getTranslations(loadSavedLanguage());
-  const {base64DataUrl, mimeType: compressedMime, isSpread} =
-    await downscaleImageForAI(params.imageBase64);
+  const {
+    base64DataUrl,
+    mimeType: compressedMime,
+    isSpread,
+    luminanceGrid,
+  } = await downscaleImageForAI(params.imageBase64);
 
   let usedForceSlice = Boolean(params.forceSlice);
 
@@ -1201,7 +1364,7 @@ export async function analyzeComicPageWithGemini(params: {
     })
   );
 
-  const panels: ComicPanel[] =
+  const mappedPanels: ComicPanel[] =
     rawPanels.length > 0 && !isSplash
       ? rawPanels.map((p: Record<string, unknown>, idx: number) => ({
           id: String(p.id || `p${idx + 1}`),
@@ -1227,6 +1390,12 @@ export async function analyzeComicPageWithGemini(params: {
           },
         ];
 
+  // Pixel-accurate edge snapping (< 3ms) onto true ink borders / white & black gutters
+  const panels: ComicPanel[] =
+    !isSplash && mappedPanels.length >= 2 && luminanceGrid
+      ? snapPanelBoxesToPixelGrid(mappedPanels, textBoxes, luminanceGrid)
+      : mappedPanels;
+
   const validLayouts = new Set<LayoutType>([
     'single_standard',
     'spread_left_then_right',
@@ -1243,11 +1412,19 @@ export async function analyzeComicPageWithGemini(params: {
   const rawOrder = Array.isArray(data.reading_order)
     ? data.reading_order.map((id) => String(id)).filter((id) => panelIdSet.has(id))
     : [];
-  // Deduplicate reading_order while preserving Gemini's exact story sequence
   const readingOrder = Array.from(new Set(rawOrder));
   const orderRationale =
     typeof data.order_rationale === 'string' && data.order_rationale.trim()
       ? data.order_rationale.trim()
+      : undefined;
+
+  const analyzedByModel =
+    typeof data.analyzedByModel === 'string' && data.analyzedByModel.trim()
+      ? data.analyzedByModel.trim()
+      : undefined;
+  const fallbackWarning =
+    typeof data.fallbackWarning === 'string' && data.fallbackWarning.trim()
+      ? data.fallbackWarning.trim()
       : undefined;
 
   const analysis: PageAnalysis = {
@@ -1259,6 +1436,8 @@ export async function analyzeComicPageWithGemini(params: {
     order_rationale: orderRationale,
     analyzedDirection: params.readingDirection,
     analysisVersion: CURRENT_ANALYSIS_VERSION,
+    analyzedByModel,
+    fallbackWarning,
     verifiedSplash: panels.length === 1,
     analyzedAt: Date.now(),
   };
