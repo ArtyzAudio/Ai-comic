@@ -12,6 +12,7 @@ This file tracks annotated Git backup tags created before major updates so you c
 | `backup-v8-1529ee3` | `1529ee3` | 2026-12-14 | Working backup before v8.1 fixing wide-panel Smart Text Focus threshold |
 | `backup-v8.1-before-gemini4` | `20e4f58` | 2026-12-15 | Working backup before v9 Gemini 4 upgrade, crisp spread textures, and clean prompt |
 | `backup-v9-before-carbon-overhaul` | `1473dd2` | 2026-12-15 | Pre-Carbon-High architectural overhaul backup |
+| `backup-v10-91b183d` | `91b183d` | 2026-12-15 | Working v10 backup before Free-Tier 4-page batching & 5-RPM smart pacing |
 
 ---
 

@@ -181,6 +181,7 @@ app.post('/api/analyze-page', async (req: Request, res: Response) => {
       isSpread = false,
       previousPageContext,
       accuracyMode = 'balanced',
+      ratePlan = 'free',
     } = req.body as {
       imageBase64: string;
       mimeType?: string;
@@ -190,6 +191,7 @@ app.post('/api/analyze-page', async (req: Request, res: Response) => {
       isSpread?: boolean;
       previousPageContext?: string;
       accuracyMode?: 'balanced' | 'max';
+      ratePlan?: 'free' | 'paid';
     };
 
     if (!imageBase64) {
@@ -296,7 +298,7 @@ COMIC GRAMMAR & GEOMETRY RULES (ZERO CONTRADICTIONS):
       model: string;
       thinkingLevel?: ThinkingLevel;
     }> =
-      accuracyMode === 'max'
+      accuracyMode === 'max' && ratePlan === 'paid'
         ? [
             {model: 'gemini-4-neon', thinkingLevel: targetThinking},
             {model: 'gemini-4-hydrogen', thinkingLevel: targetThinking},

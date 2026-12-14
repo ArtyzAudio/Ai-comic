@@ -24,21 +24,30 @@ import {
 import {extractFilesToPages} from './services/archiveExtractor';
 import {
   analyzeComicPageWithGemini,
+  analyzePageBatch,
   type AiAccuracyMode,
   type AiProvider,
+  type BatchPageInput,
   CURRENT_ANALYSIS_VERSION,
+  FREE_TIER_MIN_INTERVAL_MS,
+  FREE_TIER_ROLLING_WINDOW_PAGES,
+  type GeminiRatePlan,
   getAiAccuracyMode,
   getAiProvider,
   getCustomGeminiApiKey,
   getCustomOpenAiApiKey,
+  getGeminiFreeTierCooldownRemainingMs,
+  getGeminiRatePlan,
   getLastPanelStoryBeat,
   hasAnyConfiguredAiKey,
   isStaticHostingEnvironment,
   isUnverifiedSinglePanelPage,
+  MAX_GEMINI_BATCH_SIZE,
   setAiAccuracyMode,
   setAiProvider,
   setCustomGeminiApiKey,
   setCustomOpenAiApiKey,
+  setGeminiRatePlan,
 } from './services/aiAnalyzer';
 import {
   isPuterSignedIn,
@@ -226,6 +235,11 @@ export default function App() {
   const [aiProvider, setAiProviderState] = useState<AiProvider>(getAiProvider);
   const [aiAccuracyMode, setAiAccuracyModeState] =
     useState<AiAccuracyMode>(getAiAccuracyMode);
+  const [geminiRatePlan, setGeminiRatePlanState] =
+    useState<GeminiRatePlan>(getGeminiRatePlan);
+  const [fullComicUnlocked, setFullComicUnlocked] = useState<boolean>(false);
+  const [showDailyQuotaBanner, setShowDailyQuotaBanner] =
+    useState<boolean>(false);
   const [customGeminiKeyInput, setCustomGeminiKeyInput] = useState<string>(
     getCustomGeminiApiKey
   );
@@ -482,6 +496,8 @@ export default function App() {
 
       clearBackgroundTracking();
       setPeekFullPage(false);
+      setFullComicUnlocked(false);
+      setShowDailyQuotaBanner(false);
       setActiveComic(meta);
       setPages(loadedPages);
       setCurrentPageIndex(startPage);
@@ -702,7 +718,9 @@ export default function App() {
           throw new Error(getTranslations(loadSavedLanguage()).errAiNoPanels);
         }
 
-        if (analysis.fallbackWarning) {
+        if (analysis.dailyQuotaExhausted) {
+          setShowDailyQuotaBanner(true);
+        } else if (analysis.fallbackWarning) {
           const warnMsg = getTranslations(loadSavedLanguage()).aiFallbackToast(
             analysis.fallbackWarning
           );
@@ -787,9 +805,20 @@ export default function App() {
             ? err.message
             : 'Сервер ИИ временно перегружен. Нажмите «Повторить».';
 
+        if (
+          msg ===
+          getTranslations(loadSavedLanguage()).errFreeDailyQuotaExhausted
+        ) {
+          setShowDailyQuotaBanner(true);
+        }
+
         const prevRetries = retryCountsRef.current.get(targetPageIndex) || 0;
         const shouldAutoRetry =
-          !forceReanalyze && !forceSlice && prevRetries < MAX_BG_AUTO_RETRIES;
+          !forceReanalyze &&
+          !forceSlice &&
+          prevRetries < MAX_BG_AUTO_RETRIES &&
+          msg !==
+            getTranslations(loadSavedLanguage()).errFreeDailyQuotaExhausted;
 
         if (shouldAutoRetry) {
           const nextAttempt = prevRetries + 1;
@@ -805,7 +834,11 @@ export default function App() {
                 : p
             )
           );
-          const backoffMs = 1200 * nextAttempt;
+          const isFreeGemini =
+            getAiProvider() === 'gemini' && getGeminiRatePlan() === 'free';
+          const backoffMs = isFreeGemini
+            ? FREE_TIER_MIN_INTERVAL_MS
+            : 1200 * nextAttempt;
           const retryTimer = setTimeout(() => {
             retryTimersRef.current.delete(targetPageIndex);
             setQueueTick((t) => t + 1);
@@ -830,11 +863,284 @@ export default function App() {
   );
 
   /**
-   * Smart Full-Issue Background Queue:
-   * 1. Highest priority: current page immediately (even if queue is paused)
-   * 2. Priority lookahead: current + 1, current + 2
-   * 3. Automatically keeps processing ALL remaining pages (1..N) sequentially
-   *    with max concurrency = 2 and gentle 400ms pacing until 100% are cached in IndexedDB.
+   * Multi-Page Batch Runner (sends up to 4 pages in 1 Gemini request -> 4x-5x Free Tier quota multiplier!).
+   * Delegates cleanly to single-page `runPageAnalysis` when only 1 page is queued.
+   */
+  const runPageBatchAnalysis = useCallback(
+    async (targetIndices: number[]) => {
+      const currentMeta = activeComicRef.current;
+      const currentPages = pagesRef.current;
+      if (!currentMeta || targetIndices.length === 0) return;
+
+      const availableIndices = targetIndices
+        .filter((idx) => idx >= 0 && idx < currentPages.length)
+        .filter((idx) => !inFlightPagesRef.current.has(idx))
+        .slice(0, MAX_GEMINI_BATCH_SIZE);
+
+      if (availableIndices.length === 0) return;
+      if (availableIndices.length === 1) {
+        await runPageAnalysis(availableIndices[0]);
+        return;
+      }
+
+      if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
+
+      const batchInputs: BatchPageInput[] = [];
+      const activeIndices: number[] = [];
+
+      for (const idx of availableIndices) {
+        const p = currentPages[idx];
+        if (!p) continue;
+        const needsAutoHeal1of1 = isUnverifiedSinglePanelPage(idx, p.analysis, {
+          width: p.width,
+          height: p.height,
+        });
+        const isLegacySpreadUpgrade = Boolean(
+          p.analysis &&
+            (p.analysis.analysisVersion ?? 0) < CURRENT_ANALYSIS_VERSION &&
+            ((p.width && p.height && p.width > p.height * 1.05) ||
+              (p.analysis.panels?.length ?? 0) >= 2)
+        );
+        const effectiveForceSlice = needsAutoHeal1of1 && !isLegacySpreadUpgrade;
+        if (p.analysis && !effectiveForceSlice && !isLegacySpreadUpgrade) {
+          continue;
+        }
+
+        const existingTimer = retryTimersRef.current.get(idx);
+        if (existingTimer) {
+          clearTimeout(existingTimer);
+          retryTimersRef.current.delete(idx);
+        }
+
+        activeIndices.push(idx);
+        batchInputs.push({
+          pageIndex: idx,
+          imageBase64: p.dataUrl,
+          mimeType: p.mimeType,
+          forceSlice: effectiveForceSlice,
+        });
+      }
+
+      if (batchInputs.length === 0) return;
+      if (batchInputs.length === 1) {
+        await runPageAnalysis(batchInputs[0].pageIndex, {
+          forceSlice: batchInputs[0].forceSlice,
+        });
+        return;
+      }
+
+      const activeSet = new Set(activeIndices);
+      for (const idx of activeIndices) {
+        inFlightPagesRef.current.add(idx);
+      }
+      const launchEpoch = analysisResetEpochRef.current;
+      lastLaunchAtRef.current = Date.now();
+      setAnalyzingPages(Array.from(inFlightPagesRef.current));
+
+      setPages((prev) =>
+        prev.map((p) =>
+          activeSet.has(p.index)
+            ? {...p, status: 'analyzing' as const, errorMessage: undefined}
+            : p
+        )
+      );
+
+      try {
+        const firstIdx = Math.min(...activeIndices);
+        const prevPageSummary =
+          firstIdx > 0
+            ? getLastPanelStoryBeat(currentPages[firstIdx - 1]?.analysis)
+            : undefined;
+
+        const {analyses, updatedContext} = await analyzePageBatch({
+          pages: batchInputs,
+          readingDirection: currentMeta.readingDirection,
+          previousPageContext: prevPageSummary,
+          rollingContext: currentMeta.rollingContext,
+        });
+
+        if (analysisResetEpochRef.current !== launchEpoch) {
+          return;
+        }
+
+        if (analyses.size === 0) {
+          throw new Error(getTranslations(loadSavedLanguage()).errAiNoPanels);
+        }
+
+        let sawDailyQuotaExhausted = false;
+        let latestFallbackWarning: string | undefined;
+
+        for (const [pageIdx, analysis] of analyses.entries()) {
+          if (
+            !analysis ||
+            !Array.isArray(analysis.panels) ||
+            analysis.panels.length === 0
+          ) {
+            continue;
+          }
+          if (analysis.dailyQuotaExhausted) {
+            sawDailyQuotaExhausted = true;
+          } else if (analysis.fallbackWarning) {
+            latestFallbackWarning = analysis.fallbackWarning;
+          }
+
+          await savePageAnalysis(
+            currentMeta.id,
+            pageIdx,
+            analysis,
+            updatedContext
+          );
+          retryCountsRef.current.delete(pageIdx);
+        }
+
+        if (sawDailyQuotaExhausted) {
+          setShowDailyQuotaBanner(true);
+        } else if (latestFallbackWarning) {
+          const warnMsg = getTranslations(loadSavedLanguage()).aiFallbackToast(
+            latestFallbackWarning
+          );
+          setFallbackWarningToast(warnMsg);
+          if (fallbackToastTimerRef.current) {
+            clearTimeout(fallbackToastTimerRef.current);
+          }
+          fallbackToastTimerRef.current = setTimeout(() => {
+            setFallbackWarningToast(null);
+          }, 8000);
+        }
+
+        if (activeComicRef.current?.id === currentMeta.id) {
+          setPages((prev) => {
+            const next = prev.map((p) => {
+              const resolvedAnalysis = analyses.get(p.index);
+              if (resolvedAnalysis && resolvedAnalysis.panels.length > 0) {
+                return {
+                  ...p,
+                  analysis: resolvedAnalysis,
+                  status: 'done' as const,
+                  errorMessage: undefined,
+                };
+              }
+              if (activeSet.has(p.index)) {
+                return {
+                  ...p,
+                  status: p.analysis ? ('done' as const) : ('pending' as const),
+                  errorMessage: undefined,
+                };
+              }
+              return p;
+            });
+
+            const doneCount = next.filter(
+              (p) =>
+                Boolean(p.analysis) &&
+                !isUnverifiedSinglePanelPage(p.index, p.analysis, {
+                  width: p.width,
+                  height: p.height,
+                })
+            ).length;
+            setActiveComic((c) =>
+              c ? {...c, analyzedCount: doneCount} : null
+            );
+            return next;
+          });
+
+          const activeAnalysis = analyses.get(currentPageIndexRef.current);
+          if (activeAnalysis && activeAnalysis.panels.length > 0) {
+            const multiPanel = activeAnalysis.panels.length > 1;
+            setActivePanelIndex((prev) => {
+              if (
+                showFullPageFirst &&
+                readingMode === 'cinema_zoom' &&
+                multiPanel &&
+                prev <= 0
+              ) {
+                return -1;
+              }
+              return Math.max(0, prev);
+            });
+          }
+        }
+
+        await refreshLibraryList();
+      } catch (err: unknown) {
+        if (
+          analysisResetEpochRef.current !== launchEpoch ||
+          activeComicRef.current?.id !== currentMeta.id
+        ) {
+          return;
+        }
+
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Сервер ИИ временно перегружен. Нажмите «Повторить».';
+        const isDailyQuotaErr =
+          msg ===
+          getTranslations(loadSavedLanguage()).errFreeDailyQuotaExhausted;
+        if (isDailyQuotaErr) {
+          setShowDailyQuotaBanner(true);
+        }
+
+        const leadIdx = activeIndices[0];
+        const prevRetries = retryCountsRef.current.get(leadIdx) || 0;
+        const shouldAutoRetry =
+          prevRetries < MAX_BG_AUTO_RETRIES && !isDailyQuotaErr;
+
+        if (shouldAutoRetry) {
+          const nextAttempt = prevRetries + 1;
+          for (const idx of activeIndices) {
+            retryCountsRef.current.set(idx, nextAttempt);
+          }
+          setPages((prev) =>
+            prev.map((p) =>
+              activeSet.has(p.index)
+                ? {
+                    ...p,
+                    status: p.analysis ? ('done' as const) : ('pending' as const),
+                    errorMessage: undefined,
+                  }
+                : p
+            )
+          );
+          const isFreeGemini =
+            getAiProvider() === 'gemini' && getGeminiRatePlan() === 'free';
+          const backoffMs = isFreeGemini
+            ? FREE_TIER_MIN_INTERVAL_MS
+            : 1500 * nextAttempt;
+          const retryTimer = setTimeout(() => {
+            retryTimersRef.current.delete(leadIdx);
+            setQueueTick((t) => t + 1);
+          }, backoffMs);
+          retryTimersRef.current.set(leadIdx, retryTimer);
+        } else {
+          setPages((prev) =>
+            prev.map((p) =>
+              activeSet.has(p.index)
+                ? {...p, status: 'error' as const, errorMessage: msg}
+                : p
+            )
+          );
+        }
+      } finally {
+        for (const idx of activeIndices) {
+          inFlightPagesRef.current.delete(idx);
+        }
+        setAnalyzingPages(Array.from(inFlightPagesRef.current));
+        setQueueTick((t) => t + 1);
+      }
+    },
+    [refreshLibraryList, runPageAnalysis, showFullPageFirst, readingMode]
+  );
+
+  /**
+   * Smart Rate-Aware & Multi-Page Batch Background Queue:
+   * - Free Tier Gemini (default):
+   *   * Sends 4 pages per single `generateContent` request (`currentPage` + next 3 pages first!).
+   *   * Enforces strict 13-second spacing (`<= 4.6 RPM`) so Google's 5 RPM cap is NEVER tripped.
+   *   * Protects daily 20 RPD quota with an automatic 8-page rolling window (current batch + next 1 batch)
+   *     unless the user clicks «Finish entire comic».
+   * - Paid Tier Gemini: 4-page batching across the entire comic with fast 650ms pacing.
+   * - Puter / OpenRouter / OpenAI: smooth sequential processing across the comic with 650ms pacing.
    */
   useEffect(() => {
     if (!activeComic) return;
@@ -858,61 +1164,106 @@ export default function App() {
       return false;
     };
 
-    // Priority 0: Current active page starts immediately (even if another background job was running or queue is paused)
-    const activePage = currentPages[currentPageIndex];
-    if (needsAnalysis(activePage, currentPageIndex)) {
-      if (inFlightPagesRef.current.size === 0) {
-        runPageAnalysis(currentPageIndex);
-      }
-      return;
-    }
-
-    if (isQueuePaused) return;
     if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
 
-    // Build full-issue priority order: +1, +2, then forward to N, then wrap 0..current-1
-    const priorityOrder: number[] = [];
-    for (let offset = 1; offset <= 2; offset++) {
-      const idx = currentPageIndex + offset;
-      if (idx < currentPages.length) priorityOrder.push(idx);
-    }
-    for (let idx = currentPageIndex + 3; idx < currentPages.length; idx++) {
-      priorityOrder.push(idx);
-    }
-    for (let idx = 0; idx < currentPageIndex; idx++) {
-      priorityOrder.push(idx);
+    const isGeminiFreeTier =
+      aiProvider === 'gemini' && geminiRatePlan === 'free';
+    const useGeminiBatching =
+      aiProvider === 'gemini' &&
+      (Boolean(getCustomGeminiApiKey()) || isStaticHost);
+
+    const currentNeedsWork = needsAnalysis(
+      currentPages[currentPageIndex],
+      currentPageIndex
+    );
+
+    if (isQueuePaused && !currentNeedsWork) return;
+
+    // Build candidate page list in reading priority order
+    const candidateIndices: number[] = [];
+    if (isQueuePaused && currentNeedsWork) {
+      // Even when queue is paused, analyze the current page (or its 4-page Free-Tier batch!)
+      const pausedWindow = useGeminiBatching ? MAX_GEMINI_BATCH_SIZE : 1;
+      for (
+        let idx = currentPageIndex;
+        idx < Math.min(currentPages.length, currentPageIndex + pausedWindow);
+        idx++
+      ) {
+        candidateIndices.push(idx);
+      }
+    } else if (isGeminiFreeTier && !fullComicUnlocked) {
+      // Smart 8-page rolling window (current 4-page batch + next 4-page batch = 8 pages ahead!)
+      const windowEnd = Math.min(
+        currentPages.length,
+        currentPageIndex + FREE_TIER_ROLLING_WINDOW_PAGES
+      );
+      for (let idx = currentPageIndex; idx < windowEnd; idx++) {
+        candidateIndices.push(idx);
+      }
+    } else {
+      // Full issue: current..N-1, then wrap 0..current-1
+      for (let idx = currentPageIndex; idx < currentPages.length; idx++) {
+        candidateIndices.push(idx);
+      }
+      for (let idx = 0; idx < currentPageIndex; idx++) {
+        candidateIndices.push(idx);
+      }
     }
 
-    const nextIdx = priorityOrder.find((idx) =>
+    const pendingIndices = candidateIndices.filter((idx) =>
       needsAnalysis(currentPages[idx], idx)
     );
-    if (nextIdx === undefined) return;
+    if (pendingIndices.length === 0) return;
 
-    const elapsed = Date.now() - lastLaunchAtRef.current;
-    const pacingDelay = Math.max(0, BG_LAUNCH_PACING_MS - elapsed);
-    const navElapsed = Date.now() - lastUserNavAtRef.current;
-    const navYieldDelay = Math.max(0, USER_NAV_IDLE_YIELD_MS - navElapsed);
-    const delayMs = Math.max(pacingDelay, navYieldDelay);
+    const nextBatch = useGeminiBatching
+      ? pendingIndices.slice(0, MAX_GEMINI_BATCH_SIZE)
+      : [pendingIndices[0]];
+
+    const includesCurrentPage = nextBatch.includes(currentPageIndex);
+    const rateCooldownMs = isGeminiFreeTier
+      ? getGeminiFreeTierCooldownRemainingMs()
+      : 0;
+    const elapsedSinceLaunch = Date.now() - lastLaunchAtRef.current;
+    const targetSpacingMs = isGeminiFreeTier
+      ? FREE_TIER_MIN_INTERVAL_MS
+      : BG_LAUNCH_PACING_MS;
+    const pacingDelay = includesCurrentPage
+      ? rateCooldownMs
+      : Math.max(rateCooldownMs, targetSpacingMs - elapsedSinceLaunch);
+    const navYieldDelay = includesCurrentPage
+      ? 0
+      : Math.max(0, USER_NAV_IDLE_YIELD_MS - (Date.now() - lastUserNavAtRef.current));
+    const delayMs = Math.max(0, Math.max(pacingDelay, navYieldDelay));
 
     const timer = setTimeout(() => {
       if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
-      // Re-check user navigation yield so background canvas JPEG downscaling / IndexedDB
-      // writes never compete with active panel/page transitions
-      if (Date.now() - lastUserNavAtRef.current < USER_NAV_IDLE_YIELD_MS) {
+      if (
+        !includesCurrentPage &&
+        Date.now() - lastUserNavAtRef.current < USER_NAV_IDLE_YIELD_MS
+      ) {
         setQueueTick((t) => t + 1);
         return;
       }
-      runPageAnalysis(nextIdx);
+      if (nextBatch.length > 1) {
+        void runPageBatchAnalysis(nextBatch);
+      } else {
+        void runPageAnalysis(nextBatch[0]);
+      }
       setQueueTick((t) => t + 1);
     }, delayMs);
 
     return () => clearTimeout(timer);
   }, [
     activeComic,
+    aiProvider,
+    geminiRatePlan,
+    fullComicUnlocked,
+    isStaticHost,
     currentPageIndex,
     isQueuePaused,
     queueTick,
     runPageAnalysis,
+    runPageBatchAnalysis,
   ]);
 
   const handleFinishMissingPages = useCallback(() => {
@@ -934,12 +1285,19 @@ export default function App() {
     setQueueTick((t) => t + 1);
   }, []);
 
+  const handleFinishEntireComic = useCallback(() => {
+    setFullComicUnlocked(true);
+    handleFinishMissingPages();
+  }, [handleFinishMissingPages]);
+
   const handleReanalyzeEntireComic = useCallback(async () => {
     const currentMeta = activeComicRef.current;
     if (!currentMeta) return;
 
     analysisResetEpochRef.current += 1;
     clearBackgroundTracking();
+    setFullComicUnlocked(false);
+    setShowDailyQuotaBanner(false);
     await clearComicAnalyses(currentMeta.id);
 
     setPages((prev) =>
@@ -1880,7 +2238,12 @@ export default function App() {
               <div className="px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl max-w-full">
                 <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
                 <span className="truncate">
-                  {tr.aiSlicingPage(currentPageIndex + 1)}
+                  {analyzingPages.length > 1 && isCurrentPageAnalyzing
+                    ? tr.aiSlicingBatch(
+                        Math.min(...analyzingPages) + 1,
+                        Math.max(...analyzingPages) + 1
+                      )
+                    : tr.aiSlicingPage(currentPageIndex + 1)}
                 </span>
               </div>
             )}
@@ -1931,7 +2294,7 @@ export default function App() {
       )}
 
       {/* 2d. AI MODEL FALLBACK DIAGNOSTIC TOAST (Never let 400/403/404 downgrades go silent!) */}
-      {fallbackWarningToast && (
+      {fallbackWarningToast && !showDailyQuotaBanner && (
         <div
           onClick={(e) => e.stopPropagation()}
           className="fixed top-12 left-1/2 -translate-x-1/2 z-50 mt-safe max-w-[92vw] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-amber-950/95 border border-amber-400/50 text-xs text-amber-100 shadow-2xl flex items-center gap-2.5"
@@ -1945,6 +2308,39 @@ export default function App() {
           >
             <X className="w-3.5 h-3.5" />
           </button>
+        </div>
+      )}
+
+      {/* 2e. FREE TIER DAILY QUOTA EXHAUSTED BANNER (with 1-click Switch to Puter Free) */}
+      {showDailyQuotaBanner && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="fixed top-12 left-1/2 -translate-x-1/2 z-50 mt-safe w-[94vw] max-w-xl px-3.5 py-2.5 rounded-2xl bg-[#1A1308]/96 border border-amber-400/55 text-xs text-amber-100 shadow-2xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5"
+        >
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <span className="leading-snug">{tr.dailyQuotaBanner}</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setShowDailyQuotaBanner(false);
+                handleSwitchAiProvider('puter');
+              }}
+              className="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-[#09090D] font-bold text-[11px] whitespace-nowrap cursor-pointer"
+            >
+              {tr.switchToPuterFreeBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDailyQuotaBanner(false)}
+              aria-label={tr.dismissToast}
+              className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-amber-200 hover:text-white shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -2636,6 +3032,15 @@ export default function App() {
                       {tr.analyzedByBadge(currentPage.analysis.analyzedByModel)}
                     </span>
                   )}
+                  {aiProvider === 'gemini' &&
+                    geminiRatePlan === 'free' &&
+                    !isAllAnalyzed &&
+                    !isAnyAnalyzing &&
+                    !fullComicUnlocked && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white/5 border border-white/10 text-slate-300">
+                        {tr.freeWindowReadyHint(FREE_TIER_ROLLING_WINDOW_PAGES)}
+                      </span>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-1 flex-wrap">
@@ -2661,7 +3066,20 @@ export default function App() {
                     </button>
                   )}
 
-                  {(!isAllAnalyzed || failedCount > 0) && (
+                  {!isAllAnalyzed &&
+                    aiProvider === 'gemini' &&
+                    geminiRatePlan === 'free' &&
+                    !fullComicUnlocked && (
+                      <button
+                        onClick={handleFinishEntireComic}
+                        title={tr.finishEntireComicTooltip}
+                        className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] cursor-pointer"
+                      >
+                        {tr.finishEntireComic}
+                      </button>
+                    )}
+
+                  {failedCount > 0 && (
                     <button
                       onClick={handleFinishMissingPages}
                       className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 font-semibold text-[11px] cursor-pointer"
@@ -2751,35 +3169,77 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Gemini Accuracy Mode Switcher (Balanced Hydrogen vs Max Smart Neon) */}
+                {/* Gemini API Rate Plan (Free Tier Safe 5 RPM + 4-Page Batch vs Paid Tier Fast) & Accuracy Mode */}
                 {aiProvider === 'gemini' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
-                    <span className="text-slate-300 font-semibold text-[11px] whitespace-nowrap">
-                      {tr.aiAccuracyLabel}
-                    </span>
-                    <div className="flex items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
-                      {(
-                        [
-                          {id: 'balanced', label: tr.aiAccuracyBalanced},
-                          {id: 'max', label: tr.aiAccuracyMax},
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setAiAccuracyMode(opt.id);
-                            setAiAccuracyModeState(opt.id);
-                          }}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                            aiAccuracyMode === opt.id
-                              ? 'bg-amber-400 text-[#09090D]'
-                              : 'text-slate-300 hover:text-white'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                  <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-300 font-semibold text-[11px] whitespace-nowrap">
+                        {tr.ratePlanLabel}
+                      </span>
+                      <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
+                        {(
+                          [
+                            {id: 'free', label: tr.ratePlanFree},
+                            {id: 'paid', label: tr.ratePlanPaid},
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setGeminiRatePlan(opt.id);
+                              setGeminiRatePlanState(opt.id);
+                              if (opt.id === 'free' && aiAccuracyMode === 'max') {
+                                setAiAccuracyMode('balanced');
+                                setAiAccuracyModeState('balanced');
+                              }
+                              setShowDailyQuotaBanner(false);
+                              setQueueTick((t) => t + 1);
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                              geminiRatePlan === opt.id
+                                ? 'bg-amber-400 text-[#09090D]'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-300 font-semibold text-[11px] whitespace-nowrap">
+                        {tr.aiAccuracyLabel}
+                      </span>
+                      <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
+                        {(
+                          [
+                            {id: 'balanced', label: tr.aiAccuracyBalanced},
+                            {id: 'max', label: tr.aiAccuracyMax},
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setAiAccuracyMode(opt.id);
+                              setAiAccuracyModeState(opt.id);
+                              if (opt.id === 'max' && geminiRatePlan === 'free') {
+                                setGeminiRatePlan('paid');
+                                setGeminiRatePlanState('paid');
+                              }
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                              aiAccuracyMode === opt.id
+                                ? 'bg-amber-400 text-[#09090D]'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}

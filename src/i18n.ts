@@ -117,6 +117,9 @@ export interface Translations {
   aiAccuracyLabel: string;
   aiAccuracyBalanced: string;
   aiAccuracyMax: string;
+  ratePlanLabel: string;
+  ratePlanFree: string;
+  ratePlanPaid: string;
   errOpenAiQuota: string;
 
   // Reading Modes
@@ -182,6 +185,7 @@ export interface Translations {
   iosFullscreenToastAction: string;
   dismissToast: string;
   aiSlicingPage: (page: number) => string;
+  aiSlicingBatch: (startPage: number, endPage: number) => string;
   forceSliceButton: string;
   forceSliceTooltip: string;
   resetZoom1x: string;
@@ -218,11 +222,17 @@ export interface Translations {
   pause: string;
   resume: string;
   finishMissing: string;
+  finishEntireComic: string;
+  finishEntireComicTooltip: string;
+  freeWindowReadyHint: (ahead: number) => string;
   rescanPage: (page: number) => string;
   reanalyzeEntireComic: string;
   reanalyzeEntireComicTooltip: string;
   analyzedByBadge: (model: string) => string;
   aiFallbackToast: (warning: string) => string;
+  dailyQuotaBanner: string;
+  switchToPuterFreeBtn: string;
+  errFreeDailyQuotaExhausted: string;
   customApiKeyLabel: string;
   directModeBadge: string;
   needApiKeyBadge: string;
@@ -350,7 +360,10 @@ const EN: Translations = {
   aiProviderLabel: 'AI Provider:',
   aiAccuracyLabel: 'AI Model Accuracy:',
   aiAccuracyBalanced: 'Balanced (Gemini 4 Hydrogen)',
-  aiAccuracyMax: 'Max Smart (Gemini 4 Neon)',
+  aiAccuracyMax: 'Max Smart (Gemini 4 Neon · Paid)',
+  ratePlanLabel: 'API Rate Plan:',
+  ratePlanFree: 'Free Tier (Safe 5 RPM + Batch)',
+  ratePlanPaid: 'Paid Tier (Fast)',
   errOpenAiQuota:
     'OpenAI API credits exhausted or billing not enabled. Check platform.openai.com or switch to Google Gemini.',
 
@@ -416,6 +429,10 @@ const EN: Translations = {
   iosFullscreenToastAction: 'Share → Add to Home Screen',
   dismissToast: 'Dismiss hint',
   aiSlicingPage: (page) => `AI slicing page ${page}...`,
+  aiSlicingBatch: (startPage, endPage) =>
+    startPage === endPage
+      ? `AI slicing page ${startPage}...`
+      : `AI slicing pages ${startPage}–${endPage}...`,
   forceSliceButton: 'Force slice',
   forceSliceTooltip: 'Force split this page into individual panels',
   resetZoom1x: 'Reset 1×',
@@ -451,11 +468,20 @@ const EN: Translations = {
   pause: 'Pause',
   resume: 'Resume',
   finishMissing: 'Finish missing',
+  finishEntireComic: 'Finish entire comic',
+  finishEntireComicTooltip:
+    'Pre-analyze all remaining pages of this issue in 4-page batches',
+  freeWindowReadyHint: (ahead) => `Window ready (${ahead} pp. ahead)`,
   rescanPage: (page) => `Rescan p. ${page}`,
   reanalyzeEntireComic: 'Re-analyze Entire Comic',
   reanalyzeEntireComicTooltip: 'Clear cached AI analyses for this comic and re-analyze all pages fresh',
   analyzedByBadge: (model) => `Analyzed by: ${model}`,
   aiFallbackToast: (warning) => `AI Model Fallback: ${warning}`,
+  dailyQuotaBanner:
+    'Google Free Tier daily smart-model quota (20 req/day) reached — fell back to Lite. Switch to Puter (Free) or link AI Studio billing for unlimited Gemini 4.',
+  switchToPuterFreeBtn: 'Switch to Puter (Free)',
+  errFreeDailyQuotaExhausted:
+    'Google Free Tier daily quota reached (20 req/day). Switch to Puter (Free) in Settings → More or link AI Studio billing.',
   customApiKeyLabel: 'Gemini API Key:',
   directModeBadge: 'Direct (browser)',
   needApiKeyBadge: 'Key needed',
@@ -583,7 +609,10 @@ const RU: Translations = {
   aiProviderLabel: 'ИИ-провайдер:',
   aiAccuracyLabel: 'Точность ИИ:',
   aiAccuracyBalanced: 'Баланс (Gemini 4 Hydrogen)',
-  aiAccuracyMax: 'Макс. умный (Gemini 4 Neon)',
+  aiAccuracyMax: 'Макс. умный (Gemini 4 Neon · Платный)',
+  ratePlanLabel: 'Тариф Gemini API:',
+  ratePlanFree: 'Бесплатный (5 RPM + пачки 4 стр.)',
+  ratePlanPaid: 'Платный (Быстро)',
   errOpenAiQuota:
     'Закончились лимиты/кредиты OpenAI API или не привязана оплата. Проверьте platform.openai.com или переключитесь на Google Gemini.',
 
@@ -649,6 +678,10 @@ const RU: Translations = {
   iosFullscreenToastAction: 'Поделиться → На экран «Домой»',
   dismissToast: 'Закрыть подсказку',
   aiSlicingPage: (page) => `ИИ нарезает кадры стр. ${page}...`,
+  aiSlicingBatch: (startPage, endPage) =>
+    startPage === endPage
+      ? `ИИ нарезает кадры стр. ${startPage}...`
+      : `ИИ нарезает стр. ${startPage}–${endPage}...`,
   forceSliceButton: 'Нарезать принудительно',
   forceSliceTooltip: 'Принудительно разбить страницу на отдельные кадры',
   resetZoom1x: 'Сброс 1×',
@@ -684,11 +717,20 @@ const RU: Translations = {
   pause: 'Пауза',
   resume: 'Продолжить',
   finishMissing: 'Доделать пропущенные',
+  finishEntireComic: 'Обработать весь комикс',
+  finishEntireComicTooltip:
+    'Заранее обработать все оставшиеся страницы выпуска пачками по 4 стр.',
+  freeWindowReadyHint: (ahead) => `Окно готово (+${ahead} стр.)`,
   rescanPage: (page) => `Пересканировать стр. ${page}`,
   reanalyzeEntireComic: 'Пересканировать весь комикс',
   reanalyzeEntireComicTooltip: 'Очистить кэш ИИ-нарезки этого выпуска и заново проанализировать все страницы',
   analyzedByBadge: (model) => `Модель: ${model}`,
   aiFallbackToast: (warning) => `Запасная модель ИИ: ${warning}`,
+  dailyQuotaBanner:
+    'Дневной лимит бесплатного тарифа Google (20 запр./день) исчерпан — включена Lite-модель. Переключитесь на Puter (Бесплатно) или подключите биллинг в Google AI Studio.',
+  switchToPuterFreeBtn: 'Включить Puter (Бесплатно)',
+  errFreeDailyQuotaExhausted:
+    'Исчерпан дневной лимит бесплатного тарифа Google (20 запр./день). Включите Puter (Бесплатно) в «Настройки → Ещё» или подключите биллинг AI Studio.',
   customApiKeyLabel: 'Gemini API Key:',
   directModeBadge: 'Прямой режим (браузер)',
   needApiKeyBadge: 'Нужен ключ',

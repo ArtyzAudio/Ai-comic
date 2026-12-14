@@ -95,6 +95,8 @@ export interface PageAnalysis {
   analyzedByModel?: string;
   /** Non-empty diagnostic warning if primary model failed (e.g. 400/403/404) and fell back to a weaker model */
   fallbackWarning?: string;
+  /** True when both smart Gemini models exhausted their daily Free Tier RPD quota and downgraded to Lite */
+  dailyQuotaExhausted?: boolean;
   /** True when a 1-panel page > 1 has been explicitly verified as a true splash or checked via forceSlice */
   verifiedSplash?: boolean;
   analyzedAt: number;

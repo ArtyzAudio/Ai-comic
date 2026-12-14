@@ -1,10 +1,18 @@
 import type {Box2D, ComicPanel, PageAnalysis, TextBox} from '../src/types/comic';
 import {
+  buildGeminiBatchGenerateContentRequest,
   buildGeminiGenerateContentRequest,
+  classifyGemini429Error,
   CURRENT_ANALYSIS_VERSION,
   extractGeminiCandidateText,
+  FREE_TIER_MIN_INTERVAL_MS,
   GEMINI_BALANCED_MODELS,
   GEMINI_MAX_MODELS,
+  GeminiHttpError,
+  MAX_GEMINI_BATCH_SIZE,
+  PUTER_FALLBACK_MODELS,
+  resolveGeminiModelChain,
+  runGeminiChainWith429Resilience,
 } from '../src/services/aiAnalyzer';
 import {
   computeBoxesUnionArea,
@@ -752,6 +760,242 @@ runTest(
   }
 );
 
-console.log(
-  `\nALL ${passedTests}/${passedTests} VERIFICATION TESTS PASSED 100%!\n`
+// ---------------------------------------------------------------------------
+// 9. Multi-Page 4-Page Batch Request Builder & Free-Tier Model Chain Protection
+// ---------------------------------------------------------------------------
+runTest(
+  'Gemini 4 multi-page batch builder packs 4 labeled pages into 1 valid request & skips paid Neon on Free Tier',
+  () => {
+    assert(
+      MAX_GEMINI_BATCH_SIZE === 4 && FREE_TIER_MIN_INTERVAL_MS === 13_000,
+      `Expected batchSize=4 and freeInterval=13000ms, got ${MAX_GEMINI_BATCH_SIZE} / ${FREE_TIER_MIN_INTERVAL_MS}`
+    );
+    assert(
+      resolveGeminiModelChain('max', 'free').join(',') ===
+        'gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite',
+      'Free Tier must never call paid-only gemini-4-neon even if accuracyMode was max'
+    );
+    assert(
+      resolveGeminiModelChain('max', 'paid')[0] === 'gemini-4-neon',
+      'Paid Tier with max accuracy should prioritize gemini-4-neon'
+    );
+    assert(
+      PUTER_FALLBACK_MODELS[0] === 'google/gemini-4-hydrogen' &&
+        PUTER_FALLBACK_MODELS.includes('google/gemini-3.8-flash'),
+      `Expected Puter fallback chain to include gemini-4-hydrogen & gemini-3.8-flash, got ${PUTER_FALLBACK_MODELS.join(',')}`
+    );
+
+    const fourSinglePages = [0, 1, 2, 3].map((idx) => ({
+      pageIndex: idx,
+      cleanBase64: `IMG_${idx}`,
+      mimeType: 'image/jpeg',
+      isSpread: false,
+      forceSlice: false,
+    }));
+
+    const batchReqLow = buildGeminiBatchGenerateContentRequest({
+      model: 'gemini-4-hydrogen',
+      pages: fourSinglePages,
+      readingDirection: 'ltr',
+      previousPageContext: 'Peter enters Horizon Labs',
+      accuracyMode: 'balanced',
+    });
+
+    const parts = batchReqLow.contents[0].parts;
+    // 4 pages * (1 PAGE_INDEX header + 1 inlineData image) + 1 final instruction prompt = 9 parts
+    assert(
+      parts.length === 9,
+      `Expected 9 parts (4 headers + 4 images + 1 batch prompt), got ${parts.length}`
+    );
+    for (let i = 0; i < 4; i++) {
+      const headerPart = parts[i * 2] as {text?: string};
+      const imgPart = parts[i * 2 + 1] as {
+        inlineData?: {mimeType: string; data: string};
+      };
+      assert(
+        Boolean(headerPart.text?.includes(`PAGE_INDEX: ${i}`)),
+        `Expected part ${i * 2} to label PAGE_INDEX: ${i}, got ${JSON.stringify(headerPart)}`
+      );
+      assert(
+        imgPart.inlineData?.data === `IMG_${i}`,
+        `Expected part ${i * 2 + 1} to carry IMG_${i}`
+      );
+    }
+
+    const genCfgBatch = batchReqLow.generationConfig as Record<string, unknown>;
+    assert(
+      batchReqLow.generationConfig.thinkingConfig?.thinkingLevel === 'low' &&
+        genCfgBatch.temperature === undefined &&
+        genCfgBatch.topP === undefined,
+      '4-page single-page batch on Balanced should use thinkingLevel "low" with zero sampling hazards'
+    );
+
+    // If any page in the 4-page batch is a double-page spread, elevate thinkingLevel to 'medium'
+    const batchWithSpread = buildGeminiBatchGenerateContentRequest({
+      model: 'gemini-4-hydrogen',
+      pages: fourSinglePages.map((p, i) => (i === 2 ? {...p, isSpread: true} : p)),
+      readingDirection: 'ltr',
+      accuracyMode: 'balanced',
+    });
+    assert(
+      batchWithSpread.generationConfig.thinkingConfig?.thinkingLevel === 'medium',
+      '4-page batch containing a double-page spread should elevate thinkingLevel to "medium"'
+    );
+  }
 );
+
+// ---------------------------------------------------------------------------
+// 10. HTTP 429 RPM Burst Retry vs Daily RPD Bucket Rollover (Async Verification)
+// ---------------------------------------------------------------------------
+async function runAsync429Tests(): Promise<void> {
+  // 10a. Exact 429 RPM vs RPD classifier checks
+  const rpmBurst = classifyGemini429Error(
+    429,
+    '{"error":{"code":429,"message":"Quota exceeded for metric: GenerateRequestsPerMinutePerProjectPerModel-FreeTier","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"14s"}]}}'
+  );
+  assert(
+    rpmBurst.kind === 'rpm' && rpmBurst.retryAfterMs >= 14_800,
+    `Expected RPM burst classification with >=14.8s retry delay, got ${JSON.stringify(rpmBurst)}`
+  );
+
+  const generic429 = classifyGemini429Error(
+    429,
+    '{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}'
+  );
+  assert(
+    generic429.kind === 'rpm' &&
+      generic429.retryAfterMs === FREE_TIER_MIN_INTERVAL_MS,
+    `Generic 429 should default to 13s RPM retry first before giving up on smart model, got ${JSON.stringify(generic429)}`
+  );
+
+  const rpdExhausted = classifyGemini429Error(
+    429,
+    '{"error":{"code":429,"message":"Quota exceeded for quota metric GenerateRequestsPerDayPerProjectPerModel-FreeTier (limit: 20 per day)"}}'
+  );
+  assert(
+    rpdExhausted.kind === 'rpd' && rpdExhausted.retryAfterMs === 0,
+    `Expected daily RPD classification, got ${JSON.stringify(rpdExhausted)}`
+  );
+
+  // 10b. Scenario A: 5-RPM burst on gemini-4-hydrogen waits >=13s and retries gemini-4-hydrogen WITHOUT downgrading!
+  {
+    const sleepDurations: number[] = [];
+    const calledModels: string[] = [];
+    const localCache = new Map<string, number>();
+    let hydrogenAttempts = 0;
+
+    const res = await runGeminiChainWith429Resilience({
+      modelChain: GEMINI_BALANCED_MODELS,
+      ratePlan: 'free',
+      label: 'test-rpm-burst',
+      exhaustionCache: localCache,
+      enforceRateSlot: false,
+      sleepFn: async (ms) => {
+        sleepDurations.push(ms);
+      },
+      invokeAndParse: async (model) => {
+        calledModels.push(model);
+        if (model === 'gemini-4-hydrogen' && hydrogenAttempts++ === 0) {
+          throw new GeminiHttpError(
+            429,
+            'RESOURCE_EXHAUSTED: PerMinute limit 5 RPM',
+            '{"error":{"message":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}}'
+          );
+        }
+        return {ok: true};
+      },
+    });
+
+    assert(
+      res.succeededModel === 'gemini-4-hydrogen' &&
+        !res.dailyQuotaExhausted &&
+        !res.fallbackWarning,
+      `Expected RPM burst retry to stay on gemini-4-hydrogen cleanly, got ${JSON.stringify(res)}`
+    );
+    assert(
+      calledModels.join(',') === 'gemini-4-hydrogen,gemini-4-hydrogen' &&
+        sleepDurations.length === 1 &&
+        sleepDurations[0] >= FREE_TIER_MIN_INTERVAL_MS,
+      `Expected 13s wait + same-model retry, got models=${calledModels.join(',')} sleeps=${sleepDurations.join(',')}`
+    );
+  }
+
+  // 10c. Scenario B: Daily 20 RPD exhausted on gemini-4-hydrogen -> rolls cleanly to gemini-3.8-flash (NOT lite!)
+  //      andScenario C: Once gemini-3.8-flash ALSO exhausts 20 RPD -> falls back to 3.5-flash-lite with dailyQuotaExhausted=true!
+  {
+    const localCache = new Map<string, number>();
+    const calledBatch1: string[] = [];
+
+    const resBatch1 = await runGeminiChainWith429Resilience({
+      modelChain: GEMINI_BALANCED_MODELS,
+      ratePlan: 'free',
+      label: 'test-rpd-rollover-1',
+      exhaustionCache: localCache,
+      enforceRateSlot: false,
+      sleepFn: async () => {},
+      invokeAndParse: async (model) => {
+        calledBatch1.push(model);
+        if (model === 'gemini-4-hydrogen') {
+          throw new GeminiHttpError(
+            429,
+            'Daily limit 20 RPD exceeded',
+            '{"error":{"message":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}}'
+          );
+        }
+        return {ok: true};
+      },
+    });
+
+    assert(
+      resBatch1.succeededModel === 'gemini-3.8-flash' &&
+        !resBatch1.dailyQuotaExhausted,
+      `Expected rollover from daily-exhausted hydrogen to gemini-3.8-flash (not lite!), got ${JSON.stringify(resBatch1)}`
+    );
+    assert(
+      calledBatch1.join(',') === 'gemini-4-hydrogen,gemini-3.8-flash',
+      `Unexpected call sequence on RPD rollover: ${calledBatch1.join(',')}`
+    );
+
+    // Next batch in same session remembers hydrogen is exhausted AND when 3.8-flash also hits 20 RPD -> sets dailyQuotaExhausted=true
+    const calledBatch2: string[] = [];
+    const resBatch2 = await runGeminiChainWith429Resilience({
+      modelChain: GEMINI_BALANCED_MODELS,
+      ratePlan: 'free',
+      label: 'test-rpd-rollover-2',
+      exhaustionCache: localCache,
+      enforceRateSlot: false,
+      sleepFn: async () => {},
+      invokeAndParse: async (model) => {
+        calledBatch2.push(model);
+        if (model === 'gemini-3.8-flash') {
+          throw new GeminiHttpError(
+            429,
+            'Daily limit 20 RPD exceeded',
+            '{"error":{"message":"Quota exceeded: requests_per_day"}}'
+          );
+        }
+        return {ok: true};
+      },
+    });
+
+    assert(
+      calledBatch2.join(',') === 'gemini-3.8-flash,gemini-3.5-flash-lite',
+      `Session cache should skip already-exhausted hydrogen and try 3.8-flash -> 3.5-flash-lite, got ${calledBatch2.join(',')}`
+    );
+    assert(
+      resBatch2.succeededModel === 'gemini-3.5-flash-lite' &&
+        resBatch2.dailyQuotaExhausted === true,
+      `Expected dailyQuotaExhausted=true when both smart models hit 20 RPD, got ${JSON.stringify(resBatch2)}`
+    );
+  }
+
+  passedTests++;
+  console.log(
+    `  PASS [${passedTests}] HTTP 429 RPM burst 13s retry vs daily 20-RPD rollover to 3.8-flash & daily quota banner flag`
+  );
+  console.log(
+    `\nALL ${passedTests}/${passedTests} VERIFICATION TESTS PASSED 100%!\n`
+  );
+}
+
+await runAsync429Tests();
