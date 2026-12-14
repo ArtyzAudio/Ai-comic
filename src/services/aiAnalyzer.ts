@@ -10,8 +10,12 @@ import type {
 } from '../types/comic';
 import {getTranslations, loadSavedLanguage} from '../i18n';
 
-export const CURRENT_ANALYSIS_VERSION = 5;
+export const CURRENT_ANALYSIS_VERSION = 6;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
+export const AI_PROVIDER_STORAGE_KEY = 'comix_ai_provider_v1';
+export const CUSTOM_OPENAI_KEY_STORAGE_KEY = 'comix_openai_api_key';
+
+export type AiProvider = 'gemini' | 'openai';
 
 let backendUnavailableDetected = false;
 
@@ -54,6 +58,53 @@ export function setCustomGeminiApiKey(rawKey: string): void {
   } catch {
     // Ignore storage errors
   }
+}
+
+export function getAiProvider(): AiProvider {
+  if (typeof window === 'undefined') return 'gemini';
+  try {
+    return window.localStorage.getItem(AI_PROVIDER_STORAGE_KEY) === 'openai'
+      ? 'openai'
+      : 'gemini';
+  } catch {
+    return 'gemini';
+  }
+}
+
+export function setAiProvider(provider: AiProvider): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AI_PROVIDER_STORAGE_KEY, provider);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getCustomOpenAiApiKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.localStorage.getItem(CUSTOM_OPENAI_KEY_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomOpenAiApiKey(rawKey: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const trimmed = rawKey.trim();
+    if (!trimmed) {
+      window.localStorage.removeItem(CUSTOM_OPENAI_KEY_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(CUSTOM_OPENAI_KEY_STORAGE_KEY, trimmed);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasAnyConfiguredAiKey(): boolean {
+  return Boolean(getCustomGeminiApiKey() || getCustomOpenAiApiKey());
 }
 
 function clampCoord(val: number): number {
@@ -221,18 +272,21 @@ Return ONLY strict JSON with 0-1000 normalized bounding boxes [ymin, xmin, ymax,
 STEP-BY-STEP EDITORIAL RULES:
 1. READ ALL SPEECH BUBBLES AND CAPTIONS ON THE ENTIRE PAGE FIRST before choosing reading_order!
 2. is_splash: Set is_splash to true ONLY for a cover, credits/text page, or a true single-illustration page with NO multiple separate panel boxes. Even if clouds, smoke, water, or explosions bleed across gutters, if there are 2 or more separate story panels, set is_splash to false and return EVERY panel!
-3. layout_type: Classify the page as one of: "single_standard", "spread_left_then_right", "spread_across_gutter", or "complex_custom".
-4. text_boxes: Detect EVERY speech bubble, thought bubble, narration caption box, floating gutter caption, and major title on the ENTIRE page.
+3. CRITICAL — VISUAL & SILENT PANELS ARE FIRST-CLASS: Comics tell stories through pictures just as much as words! NEVER skip or omit a bordered panel, a tall vertical column, a dramatic silent reaction, a teaser reveal (e.g., a giant robot fist), or an SFX-only action panel (e.g., ZRRRRAKKZZZ) just because it has ZERO speech bubbles! Visually sweep all 4 edges (far left, far right, top, bottom, and corners) to confirm every visual panel on the page is included in panels and in reading_order!
+4. layout_type: Classify the page as one of: "single_standard", "spread_left_then_right", "spread_across_gutter", or "complex_custom".
+5. text_boxes: Detect EVERY speech bubble, thought bubble, narration caption box, floating gutter caption, and major title on the ENTIRE page.
    - Each item: { id: "t1", box_2d: [ymin, xmin, ymax, xmax], kind: "bubble" | "caption" | "title" }.
    - Make box_2d tightly enclose the full bubble/caption border AND all text inside it.
-5. panels: Detect EVERY drawn panel on the page (pay special attention to rows with 3 narrow side-by-side panels and inset panels).
+6. panels: Detect EVERY drawn panel on the page (pay special attention to rows with 3 narrow side-by-side panels, tall vertical columns, silent/SFX-only panels, and inset panels).
    - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"], story_beat: "6-12 word summary of dialogue/action" }.
    - BORDER-STRADDLING BUBBLES: Ensure EVERY panel's box_2d strictly includes all speech bubbles belonging to that panel without slicing left/right edges. If a speech bubble physically straddles a panel border (overlapping two adjacent panels), include that bubble's ID in text_ids for ANY panel whose border cuts through it so no word is ever left half-cut!
    - LARGE / FULL-HEIGHT PANELS: On large/full-height panels (like a full-page group shot or tall vertical splash with dialogue), detect EVERY speech bubble/caption inside it in text_boxes and link them in text_ids — and do NOT link bubbles belonging to smaller inset panels to the background panel behind them.
    - story_beat: Write a concise 6–12 word summary of the panel's dialogue/action, explicitly noting sentence bridges (e.g. ends with "--", starts with "--", Q&A, or cause -> effect).
    - Only if is_splash is strictly true, return one panel p1 with box_2d [0, 0, 1000, 1000].
-6. reading_order & order_rationale:
-   - reading_order: Return the exact ordered array of ALL panel IDs determined by READING the actual story — following dialogue continuations ("--", "..."), question -> answer pairs, action cause-and-effect, speech bubble bridges, and visual layout flow!
+7. UNIVERSAL COMIC LAYOUT GRAMMAR & reading_order:
+   - NESTED SUB-COLUMN STACK RULE: When a horizontal tier/row contains a vertical stack of 2+ smaller panels on the ${readingDirection === 'rtl' ? 'right' : 'left'} beside a taller panel on the ${readingDirection === 'rtl' ? 'left' : 'right'} (where the stack's combined height roughly matches the tall panel), you MUST read the ENTIRE vertical stack top-to-bottom FIRST (Top -> Bottom) BEFORE moving to the tall panel on the other side! Conversely, if a tall panel is on the ${readingDirection === 'rtl' ? 'right' : 'left'} beside stacked panels on the ${readingDirection === 'rtl' ? 'left' : 'right'}, read the tall panel first, then the stacked panels top-to-bottom.
+   - NARRATIVE & VISUAL CONTINUITY PROOF: Always verify reading_order by checking: (a) broken/continued dialogue ("--" at end of bubble -> "--" or continuation in next panel, same character mid-sentence or mid-scream), (b) question -> answer & speaker reactions, (c) visual cause -> effect (attack -> hit -> reaction; talking about a giant robot -> silent panel revealing the robot's fist), and (d) double-page spread type (split ${readingDirection === 'rtl' ? 'Right Page -> Left Page' : 'Left Page -> Right Page'} vs widescreen across-gutter rows).
+   - reading_order: Return the exact ordered array of ALL panel IDs (including silent/visual-only/SFX-only panels) determined by READING the actual story and applying the layout grammar above.
    - order_rationale: 1 short sentence explaining why this reading sequence makes story sense.${forceSliceDirective}`;
 
   const responseSchema = {
@@ -311,21 +365,12 @@ async function requestPageAnalysisDirectFromBrowser(
         responseSchema,
       };
       if (includeThinking) {
-        // Enable light reasoning on double-page spreads and forceSlice retries
-        // so Gemini genuinely reads the story before ordering panels.
-        if (payload.isSpread || payload.forceSlice) {
-          generationConfig.thinkingConfig = {
-            thinkingLevel: 'LOW',
-          };
-        } else if (spec.thinkingLevel !== undefined) {
-          generationConfig.thinkingConfig = {
-            thinkingLevel: spec.thinkingLevel,
-          };
-        } else if (spec.thinkingBudget !== undefined) {
-          generationConfig.thinkingConfig = {
-            thinkingBudget: spec.thinkingBudget,
-          };
-        }
+        // Enable light reasoning on ALL pages (single pages and double-page spreads)
+        // so Gemini genuinely reads the story, sub-columns, and silent panels before ordering.
+        // Gracefully omitted on retry if a fallback model doesn't support thinkingConfig.
+        generationConfig.thinkingConfig = {
+          thinkingLevel: 'LOW',
+        };
       }
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -445,6 +490,152 @@ async function requestPageAnalysisDirectFromBrowser(
   };
 }
 
+const OPENAI_FALLBACK_MODELS = ['gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4o'] as const;
+
+/**
+ * Direct-from-Browser OpenAI Vision REST API call (ChatGPT / OpenAI provider)
+ * for 100% static hosting without a Node.js backend.
+ */
+async function requestPageAnalysisOpenAIDirectFromBrowser(
+  apiKey: string,
+  payload: PageAnalysisRequestPayload
+): Promise<Record<string, unknown>> {
+  const tr = getTranslations(loadSavedLanguage());
+  const imageDataUrl = payload.imageBase64.startsWith('data:')
+    ? payload.imageBase64
+    : `data:${payload.mimeType || 'image/jpeg'};base64,${payload.imageBase64}`;
+  const {promptText} = buildPromptAndSchema(payload);
+
+  const callOpenAiModelOnce = async (model: string): Promise<string> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 25000);
+
+    try {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          max_tokens: 4096,
+          response_format: {type: 'json_object'},
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are an expert comic book editor and layout analyzer. Return ONLY valid JSON matching the exact schema requested.',
+            },
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'image_url',
+                  image_url: {
+                    url: imageDataUrl,
+                    detail: 'high',
+                  },
+                },
+                {
+                  type: 'text',
+                  text: promptText,
+                },
+              ],
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      const bodyText = await res.text();
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('INVALID_API_KEY');
+        }
+        if (
+          res.status === 402 ||
+          bodyText.toLowerCase().includes('insufficient_quota')
+        ) {
+          throw new Error('OPENAI_QUOTA_EXCEEDED');
+        }
+        throw new Error(`HTTP_${res.status}`);
+      }
+
+      const json = JSON.parse(bodyText) as {
+        choices?: Array<{
+          message?: {content?: string};
+        }>;
+      };
+      const text = (json.choices?.[0]?.message?.content || '').trim();
+      if (!text) {
+        throw new Error('EMPTY_RESPONSE');
+      }
+      return text;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  let responseText = '';
+  let invalidKeyError = false;
+  let quotaExceededError = false;
+
+  for (let i = 0; i < OPENAI_FALLBACK_MODELS.length; i++) {
+    const model = OPENAI_FALLBACK_MODELS[i];
+    try {
+      responseText = await callOpenAiModelOnce(model);
+      if (responseText) break;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'INVALID_API_KEY') {
+        invalidKeyError = true;
+        break;
+      }
+      if (msg === 'OPENAI_QUOTA_EXCEEDED') {
+        quotaExceededError = true;
+        break;
+      }
+      if (i < OPENAI_FALLBACK_MODELS.length - 1) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+  }
+
+  if (invalidKeyError) {
+    throw new Error(tr.errAiInvalidKey);
+  }
+  if (quotaExceededError) {
+    throw new Error(tr.errOpenAiQuota);
+  }
+  if (!responseText) {
+    throw new Error(tr.errAiOverloaded);
+  }
+
+  let rawText = responseText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const firstBrace = rawText.indexOf('{');
+  const lastBrace = rawText.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    rawText = rawText.slice(firstBrace, lastBrace + 1);
+  }
+
+  const parsed = JSON.parse(rawText) as Record<string, unknown>;
+  const parsedPanels = Array.isArray(parsed.panels) ? parsed.panels : [];
+  const safeIsSplash =
+    payload.forceSlice || parsedPanels.length >= 2
+      ? false
+      : Boolean(parsed.is_splash);
+
+  return {
+    ...parsed,
+    is_splash: safeIsSplash,
+  };
+}
+
 async function safeParseBackendJson(
   response: Response
 ): Promise<{parsed: Record<string, unknown>; isNonJsonHtml: boolean}> {
@@ -503,6 +694,15 @@ async function requestPageAnalysisFromBackend(
   payload: PageAnalysisRequestPayload
 ): Promise<Record<string, unknown>> {
   const tr = getTranslations(loadSavedLanguage());
+  const provider = getAiProvider();
+
+  if (provider === 'openai') {
+    const openAiKey = getCustomOpenAiApiKey();
+    if (openAiKey) {
+      return await requestPageAnalysisOpenAIDirectFromBrowser(openAiKey, payload);
+    }
+    throw new Error(tr.errAiNoKey);
+  }
 
   // If user configured a custom Gemini API key (saved in localStorage), call Gemini directly from browser!
   const customKey = getCustomGeminiApiKey();

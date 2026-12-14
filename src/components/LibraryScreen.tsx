@@ -1,4 +1,5 @@
 import React, {useRef, useState} from 'react';
+import type {AiProvider} from '../services/aiAnalyzer';
 import type {ComicMeta} from '../types/comic';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {getTranslations, type AppLanguage} from '../i18n';
@@ -30,8 +31,10 @@ interface LibraryScreenProps {
   onLoadDemoComic: () => void;
   onDownloadDemoCbz: () => void;
   hasApiKey?: boolean;
+  aiProvider?: AiProvider;
   isStaticHost?: boolean;
   onOpenApiKeyModal?: () => void;
+  onSwitchAiProvider?: (provider: AiProvider) => void;
 }
 
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({
@@ -48,8 +51,10 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   onLoadDemoComic,
   onDownloadDemoCbz,
   hasApiKey,
+  aiProvider = 'gemini',
   isStaticHost,
   onOpenApiKeyModal,
+  onSwitchAiProvider,
 }) => {
   const tr = getTranslations(lang);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -156,25 +161,57 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </div>
 
           {onOpenApiKeyModal && (
-            <button
-              onClick={onOpenApiKeyModal}
-              title={
-                hasApiKey ? tr.apiKeySavedTooltip : tr.apiKeyMissingTooltip
-              }
-              aria-label={tr.apiModalLabel}
-              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                hasApiKey
-                  ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-400/30 text-emerald-300'
-                  : isStaticHost
-                    ? 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/40 text-amber-300'
-                    : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
-              }`}
-            >
-              <KeyRound className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">
-                {hasApiKey ? tr.apiKeyButtonSaved : tr.apiKeyButtonMissing}
-              </span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onSwitchAiProvider && (
+                <div
+                  className="hidden sm:flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10"
+                  role="group"
+                  aria-label={tr.aiProviderLabel}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSwitchAiProvider('gemini')}
+                    className={`h-8 px-2.5 rounded-[9px] text-[11px] font-bold transition-colors cursor-pointer ${
+                      aiProvider === 'gemini'
+                        ? 'bg-amber-400 text-[#09090D]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Gemini
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSwitchAiProvider('openai')}
+                    className={`h-8 px-2.5 rounded-[9px] text-[11px] font-bold transition-colors cursor-pointer ${
+                      aiProvider === 'openai'
+                        ? 'bg-emerald-400 text-[#09090D]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    ChatGPT
+                  </button>
+                </div>
+              )}
+              <button
+                onClick={onOpenApiKeyModal}
+                title={
+                  hasApiKey ? tr.apiKeySavedTooltip : tr.apiKeyMissingTooltip
+                }
+                aria-label={tr.apiModalLabel}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                  hasApiKey
+                    ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-400/30 text-emerald-300'
+                    : isStaticHost
+                      ? 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/40 text-amber-300'
+                      : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
+                }`}
+              >
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">
+                  {hasApiKey ? tr.apiKeyButtonSaved : tr.apiKeyButtonMissing}
+                </span>
+              </button>
+            </div>
           )}
 
           <button

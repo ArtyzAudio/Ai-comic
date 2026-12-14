@@ -1,0 +1,32 @@
+# Rollback & Backup Tags
+
+This file tracks annotated Git backup tags created before major updates so you can always restore a previous working version cleanly.
+
+## Backup Tags
+
+| Tag | Commit | Date | Description |
+| --- | --- | --- | --- |
+| `backup-v5-a5c1388` | `a5c1388` | 2026-12-14 | Working backup before v6 smart layout, panel overview, and OpenAI connector |
+
+---
+
+## How to Restore a Backup
+
+### Option 1: Temporarily inspect / build a backup tag (non-destructive)
+```bash
+git checkout backup-v5-a5c1388
+```
+To return to the latest `main` branch afterward:
+```bash
+git checkout main
+```
+
+### Option 2: Permanently roll `main` back to a backup tag (local + GitHub)
+```bash
+git reset --hard backup-v5-a5c1388 && git push --force-with-lease origin main
+```
+
+### Option 3: Fetch tags if cloning fresh
+```bash
+git fetch --tags
+```

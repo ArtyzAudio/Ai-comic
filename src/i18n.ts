@@ -94,6 +94,14 @@ export interface Translations {
   apiModalSkipForNow: string;
   apiModalErrorEmpty: string;
   apiModalErrorShort: string;
+  providerGeminiLabel: string;
+  providerOpenAiLabel: string;
+  openAiModalLabel: string;
+  openAiModalPlaceholder: string;
+  openAiModalGetKey: string;
+  openAiModalNote: string;
+  aiProviderLabel: string;
+  errOpenAiQuota: string;
 
   // Reading Modes
   modeCinemaZoom: string;
@@ -127,6 +135,8 @@ export interface Translations {
   reduceMotionHint: string;
   focusTallPanelTextLabel: string;
   focusTallPanelTextHint: string;
+  showOversizedPanelOverviewLabel: string;
+  showOversizedPanelOverviewHint: string;
 
   // HUD & Badges
   pageOnlyBadge: (page: number, total: number) => string;
@@ -281,8 +291,18 @@ const EN: Translations = {
     'Your key is stored only in this device’s localStorage and sent directly to Google Gemini API. You can change it anytime in Settings.',
   apiModalSaveAndStart: 'Save & Start',
   apiModalSkipForNow: 'Skip for now (go to library)',
-  apiModalErrorEmpty: 'Please paste your Gemini API key.',
+  apiModalErrorEmpty: 'Please paste your API key.',
   apiModalErrorShort: 'That key looks too short. Make sure you copied the full key.',
+  providerGeminiLabel: 'Google Gemini',
+  providerOpenAiLabel: 'ChatGPT (OpenAI)',
+  openAiModalLabel: 'OpenAI API key',
+  openAiModalPlaceholder: 'sk-...',
+  openAiModalGetKey: 'Open OpenAI Keys (ChatGPT Account)',
+  openAiModalNote:
+    'Uses your OpenAI API key directly from your browser. (Note: OpenAI does not allow web apps to spend ChatGPT Plus consumer subscriptions directly without an API key.)',
+  aiProviderLabel: 'AI Provider:',
+  errOpenAiQuota:
+    'OpenAI API credits exhausted or billing not enabled. Check platform.openai.com or switch to Google Gemini.',
 
   modeCinemaZoom: 'Cinema Zoom',
   modeCinemaZoomShort: 'Cinema',
@@ -312,6 +332,8 @@ const EN: Translations = {
   reduceMotionHint: 'Use calm zero-pan cross-dissolve on every transition',
   focusTallPanelTextLabel: 'Focus Text in Tall Panels',
   focusTallPanelTextHint: 'Smartly frame dialogue clusters inside oversized full-height panels',
+  showOversizedPanelOverviewLabel: 'Show Full Tall Panel First',
+  showOversizedPanelOverviewHint: 'Show the entire tall/oversized panel before zooming into text clusters',
 
   pageOnlyBadge: (page, total) => `Page ${page}/${total}`,
   pageFullBadge: (page, total) => `Page ${page}/${total} • Full Page`,
@@ -466,8 +488,18 @@ const RU: Translations = {
     'Ключ сохраняется только в localStorage этого устройства и отправляется напрямую в Google Gemini API. Поменять его можно в любой момент в Настройках.',
   apiModalSaveAndStart: 'Сохранить и начать',
   apiModalSkipForNow: 'Ввести позже (продолжить в библиотеку)',
-  apiModalErrorEmpty: 'Пожалуйста, вставьте ваш Gemini API ключ.',
+  apiModalErrorEmpty: 'Пожалуйста, вставьте ваш API ключ.',
   apiModalErrorShort: 'Ключ выглядит слишком коротким. Проверьте, что скопировали его целиком.',
+  providerGeminiLabel: 'Google Gemini',
+  providerOpenAiLabel: 'ChatGPT (OpenAI)',
+  openAiModalLabel: 'OpenAI API ключ',
+  openAiModalPlaceholder: 'sk-...',
+  openAiModalGetKey: 'Открыть ключи OpenAI (Аккаунт ChatGPT)',
+  openAiModalNote:
+    'Работает напрямую из браузера через ваш OpenAI API ключ. (OpenAI не позволяет веб-сайтам тратить лимиты обычной подписки ChatGPT Plus напрямую без API-ключа.)',
+  aiProviderLabel: 'ИИ-провайдер:',
+  errOpenAiQuota:
+    'Закончились лимиты/кредиты OpenAI API или не привязана оплата. Проверьте platform.openai.com или переключитесь на Google Gemini.',
 
   modeCinemaZoom: 'Кино-зум',
   modeCinemaZoomShort: 'Кино',
@@ -497,6 +529,8 @@ const RU: Translations = {
   reduceMotionHint: 'Спокойный кроссфейд без скольжения камеры на всех переходах',
   focusTallPanelTextLabel: 'Фокус на текст в больших кадрах',
   focusTallPanelTextHint: 'Умный фокус на кластеры диалогов в высоких полноразмерных кадрах',
+  showOversizedPanelOverviewLabel: 'Сначала весь высокий кадр',
+  showOversizedPanelOverviewHint: 'Показывать весь высокий кадр целиком перед приближением к диалогам',
 
   pageOnlyBadge: (page, total) => `Стр. ${page}/${total}`,
   pageFullBadge: (page, total) => `Стр. ${page}/${total} • Вся стр.`,

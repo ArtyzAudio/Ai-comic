@@ -1,40 +1,64 @@
 import React, {useState} from 'react';
-import {ExternalLink, Eye, EyeOff, KeyRound, ShieldCheck} from 'lucide-react';
+import {ExternalLink, Eye, EyeOff, KeyRound, ShieldCheck, Sparkles} from 'lucide-react';
 import {getTranslations, type AppLanguage} from '../i18n';
+import type {AiProvider} from '../services/aiAnalyzer';
 
 interface ApiKeyModalProps {
   lang: AppLanguage;
-  initialValue?: string;
+  initialProvider?: AiProvider;
+  initialGeminiKey?: string;
+  initialOpenAiKey?: string;
   canDismiss?: boolean;
-  onSave: (apiKey: string) => void;
+  onSave: (payload: {
+    provider: AiProvider;
+    geminiKey: string;
+    openAiKey: string;
+  }) => void;
   onDismiss?: () => void;
 }
 
 export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   lang,
-  initialValue = '',
+  initialProvider = 'gemini',
+  initialGeminiKey = '',
+  initialOpenAiKey = '',
   canDismiss = true,
   onSave,
   onDismiss,
 }) => {
   const tr = getTranslations(lang);
-  const [value, setValue] = useState(initialValue);
+  const [provider, setProvider] = useState<AiProvider>(initialProvider);
+  const [geminiValue, setGeminiValue] = useState(initialGeminiKey);
+  const [openAiValue, setOpenAiValue] = useState(initialOpenAiKey);
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const activeValue = provider === 'openai' ? openAiValue : geminiValue;
+  const setActiveValue = (next: string) => {
+    if (provider === 'openai') {
+      setOpenAiValue(next);
+    } else {
+      setGeminiValue(next);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = value.trim();
-    if (!trimmed) {
+    const trimmedActive = activeValue.trim();
+    if (!trimmedActive) {
       setError(tr.apiModalErrorEmpty);
       return;
     }
-    if (trimmed.length < 15) {
+    if (trimmedActive.length < 15) {
       setError(tr.apiModalErrorShort);
       return;
     }
     setError(null);
-    onSave(trimmed);
+    onSave({
+      provider,
+      geminiKey: geminiValue.trim(),
+      openAiKey: openAiValue.trim(),
+    });
   };
 
   return (
@@ -57,23 +81,61 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           </div>
         </div>
 
+        {/* Provider Tabs: Google Gemini vs ChatGPT (OpenAI) */}
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#09090D] border border-white/10">
+          <button
+            type="button"
+            onClick={() => {
+              setProvider('gemini');
+              setError(null);
+            }}
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              provider === 'gemini'
+                ? 'bg-amber-400 text-[#09090D] shadow-sm'
+                : 'text-slate-300 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>{tr.providerGeminiLabel}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setProvider('openai');
+              setError(null);
+            }}
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              provider === 'openai'
+                ? 'bg-emerald-400 text-[#09090D] shadow-sm'
+                : 'text-slate-300 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5 shrink-0" />
+            <span>{tr.providerOpenAiLabel}</span>
+          </button>
+        </div>
+
         <div className="space-y-2">
           <label
-            htmlFor="gemini-api-key-onboarding"
+            htmlFor="ai-provider-key-onboarding"
             className="block text-xs font-semibold text-slate-300"
           >
-            {tr.apiModalLabel}
+            {provider === 'openai' ? tr.openAiModalLabel : tr.apiModalLabel}
           </label>
           <div className="relative">
             <input
-              id="gemini-api-key-onboarding"
+              id="ai-provider-key-onboarding"
               type={showKey ? 'text' : 'password'}
-              value={value}
+              value={activeValue}
               onChange={(e) => {
-                setValue(e.target.value);
+                setActiveValue(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder={tr.apiModalPlaceholder}
+              placeholder={
+                provider === 'openai'
+                  ? tr.openAiModalPlaceholder
+                  : tr.apiModalPlaceholder
+              }
               autoComplete="off"
               autoFocus
               className="w-full min-h-[48px] pl-3.5 pr-11 rounded-xl bg-[#09090D] border border-white/15 focus:border-amber-400/70 focus:outline-none text-sm text-white placeholder:text-slate-500 font-mono"
@@ -94,15 +156,32 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           {error && <p className="text-xs text-rose-400 font-medium">{error}</p>}
         </div>
 
-        <a
-          href="https://aistudio.google.com/apikey"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs sm:text-sm font-semibold text-amber-300 transition-colors"
-        >
-          <span>{tr.apiModalGetFreeKey}</span>
-          <ExternalLink className="w-4 h-4 shrink-0" />
-        </a>
+        {provider === 'gemini' ? (
+          <a
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs sm:text-sm font-semibold text-amber-300 transition-colors"
+          >
+            <span>{tr.apiModalGetFreeKey}</span>
+            <ExternalLink className="w-4 h-4 shrink-0" />
+          </a>
+        ) : (
+          <div className="space-y-2">
+            <a
+              href="https://platform.openai.com/api-keys"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/25 text-xs sm:text-sm font-semibold text-emerald-300 transition-colors"
+            >
+              <span>{tr.openAiModalGetKey}</span>
+              <ExternalLink className="w-4 h-4 shrink-0" />
+            </a>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              {tr.openAiModalNote}
+            </p>
+          </div>
+        )}
 
         <div className="flex items-start gap-2 text-[11px] sm:text-xs text-slate-400 leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />

@@ -22,6 +22,7 @@ interface TabletProViewProps {
   activePanelIndex: number;
   activeFocusIndex: number;
   focusTallPanelText: boolean;
+  showOversizedPanelOverview: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -39,6 +40,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   activePanelIndex,
   activeFocusIndex,
   focusTallPanelText,
+  showOversizedPanelOverview,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -173,6 +175,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
         readingScale: panelSizeSettings.readingScale,
         readingDirection,
         focusTallPanelText,
+        showOversizedPanelOverview,
       }),
     [
       activePanel,
@@ -182,6 +185,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
       panelSizeSettings.readingScale,
       readingDirection,
       focusTallPanelText,
+      showOversizedPanelOverview,
     ]
   );
 

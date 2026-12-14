@@ -33,6 +33,8 @@ export interface ReaderRegimeSettings {
   reduceMotion: boolean;
   /** Auto-focus dialogue clusters inside oversized/tall panels (ON by default) */
   focusTallPanelText: boolean;
+  /** Always show the whole oversized/tall panel fitted to viewport before zooming into text clusters (ON by default) */
+  showOversizedPanelOverview: boolean;
 }
 
 export const PANEL_SIZE_SETTINGS_STORAGE_KEY =
@@ -136,6 +138,7 @@ export function loadSavedReaderRegime(): ReaderRegimeSettings {
     thumbButtonSide: 'right',
     reduceMotion: false,
     focusTallPanelText: true,
+    showOversizedPanelOverview: true,
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -169,6 +172,10 @@ export function loadSavedReaderRegime(): ReaderRegimeSettings {
         parsed.focusTallPanelText !== undefined
           ? Boolean(parsed.focusTallPanelText)
           : fallback.focusTallPanelText,
+      showOversizedPanelOverview:
+        parsed.showOversizedPanelOverview !== undefined
+          ? Boolean(parsed.showOversizedPanelOverview)
+          : fallback.showOversizedPanelOverview,
     };
   } catch {
     return fallback;
@@ -325,12 +332,15 @@ export interface PanelFocusStop {
   renderedPanelW: number;
   renderedPanelH: number;
   isFullPage: boolean;
+  /** True when this stop is the prepended full-panel overview before zoomed text clusters */
+  isPanelOverview?: boolean;
 }
 
 export interface ComputePanelFocusStopsParams extends ComputeWholePanelCameraParams {
   allPanelsOnPage: ResolvedPanel[];
   readingDirection: ReadingDirection;
   focusTallPanelText: boolean;
+  showOversizedPanelOverview?: boolean;
 }
 
 function normBoxArea(b: Box2D): number {
@@ -414,6 +424,7 @@ export function computePanelFocusStops(
     readingScale,
     readingDirection,
     focusTallPanelText,
+    showOversizedPanelOverview = true,
   } = params;
 
   const baseCam = computeWholePanelCamera(params);
@@ -550,7 +561,7 @@ export function computePanelFocusStops(
   const panelCy = (pYmin + pYmax) / 2;
   const padMargin = 16;
 
-  return clusters.map((clusterBox): PanelFocusStop => {
+  const clusterStops: PanelFocusStop[] = clusters.map((clusterBox): PanelFocusStop => {
     // Expand cluster generously up to winW x winH inside panel.safe_box,
     // biasing vertically slightly toward panelCy so the speaking character stays framed with the text!
     const cYmin = Math.max(pYmin, clusterBox[0] - padMargin);
@@ -640,4 +651,9 @@ export function computePanelFocusStops(
       isFullPage: false,
     };
   });
+
+  if (clusterStops.length >= 1 && showOversizedPanelOverview) {
+    return [{...wholeStop, isPanelOverview: true}, ...clusterStops];
+  }
+  return clusterStops;
 }

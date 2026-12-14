@@ -23,6 +23,7 @@ interface SoftStageViewProps {
   activeFocusIndex: number;
   peekFullPage: boolean;
   focusTallPanelText: boolean;
+  showOversizedPanelOverview: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -55,6 +56,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
   activeFocusIndex,
   peekFullPage,
   focusTallPanelText,
+  showOversizedPanelOverview,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -181,6 +183,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
         readingScale: panelSizeSettings.readingScale,
         readingDirection,
         focusTallPanelText,
+        showOversizedPanelOverview,
       }),
     [
       activePanel,
@@ -192,6 +195,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
       panelSizeSettings.readingScale,
       readingDirection,
       focusTallPanelText,
+      showOversizedPanelOverview,
     ]
   );
 
@@ -217,6 +221,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
       readingScale: panelSizeSettings.readingScale,
       readingDirection,
       focusTallPanelText,
+      showOversizedPanelOverview,
     });
     const st =
       stops[Math.min(Math.max(0, activeFocusIndex), stops.length - 1)] ||

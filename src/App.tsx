@@ -22,12 +22,18 @@ import {
 import {extractFilesToPages} from './services/archiveExtractor';
 import {
   analyzeComicPageWithGemini,
+  type AiProvider,
   CURRENT_ANALYSIS_VERSION,
+  getAiProvider,
   getCustomGeminiApiKey,
+  getCustomOpenAiApiKey,
   getLastPanelStoryBeat,
+  hasAnyConfiguredAiKey,
   isStaticHostingEnvironment,
   isUnverifiedSinglePanelPage,
+  setAiProvider,
   setCustomGeminiApiKey,
+  setCustomOpenAiApiKey,
 } from './services/aiAnalyzer';
 import {resolveTextSafePanels} from './services/panelGeometry';
 import {
@@ -199,25 +205,58 @@ export default function App() {
   const [panelSizeSettings, setPanelSizeSettings] = useState<PanelSizeSettings>(
     loadSavedPanelSizeSettings
   );
-  /** Optional browser-side Gemini API key (for 100% free static hosting without Node.js backend) */
+  /** Optional browser-side AI Provider & API keys (for 100% free static hosting without Node.js backend) */
   const isStaticHost = useMemo(() => isStaticHostingEnvironment(), []);
+  const [aiProvider, setAiProviderState] = useState<AiProvider>(getAiProvider);
   const [customGeminiKeyInput, setCustomGeminiKeyInput] = useState<string>(
     getCustomGeminiApiKey
   );
   const [hasSavedCustomKey, setHasSavedCustomKey] = useState<boolean>(() =>
     Boolean(getCustomGeminiApiKey())
   );
+  const [customOpenAiKeyInput, setCustomOpenAiKeyInput] = useState<string>(
+    getCustomOpenAiApiKey
+  );
+  const [hasSavedOpenAiKey, setHasSavedOpenAiKey] = useState<boolean>(() =>
+    Boolean(getCustomOpenAiApiKey())
+  );
   const [showApiKeyModal, setShowApiKeyModal] = useState<boolean>(
-    () => isStaticHostingEnvironment() && !getCustomGeminiApiKey()
+    () => isStaticHostingEnvironment() && !hasAnyConfiguredAiKey()
   );
 
-  const handleSaveApiKeyFromModal = useCallback((trimmedKey: string) => {
-    setCustomGeminiApiKey(trimmedKey);
-    setCustomGeminiKeyInput(trimmedKey);
-    setHasSavedCustomKey(Boolean(trimmedKey));
-    setShowApiKeyModal(false);
-    setQueueTick((t) => t + 1);
-  }, []);
+  const hasActiveProviderKey =
+    aiProvider === 'openai' ? hasSavedOpenAiKey : hasSavedCustomKey;
+
+  const handleSaveApiKeyFromModal = useCallback(
+    (payload: {provider: AiProvider; geminiKey: string; openAiKey: string}) => {
+      setAiProvider(payload.provider);
+      setAiProviderState(payload.provider);
+      setCustomGeminiApiKey(payload.geminiKey);
+      setCustomGeminiKeyInput(payload.geminiKey);
+      setHasSavedCustomKey(Boolean(payload.geminiKey));
+      setCustomOpenAiApiKey(payload.openAiKey);
+      setCustomOpenAiKeyInput(payload.openAiKey);
+      setHasSavedOpenAiKey(Boolean(payload.openAiKey));
+      setShowApiKeyModal(false);
+      setQueueTick((t) => t + 1);
+    },
+    []
+  );
+
+  const handleSwitchAiProvider = useCallback(
+    (nextProvider: AiProvider) => {
+      setAiProvider(nextProvider);
+      setAiProviderState(nextProvider);
+      if (nextProvider === 'openai' && !hasSavedOpenAiKey) {
+        setShowApiKeyModal(true);
+      } else if (nextProvider === 'gemini' && isStaticHost && !hasSavedCustomKey) {
+        setShowApiKeyModal(true);
+      } else {
+        setQueueTick((t) => t + 1);
+      }
+    },
+    [hasSavedOpenAiKey, hasSavedCustomKey, isStaticHost]
+  );
 
   // Smart Full-Issue Background Processing Queue (strictly 1 page at a time, 650ms pacing)
   const [isQueuePaused, setIsQueuePaused] = useState(false);
@@ -851,21 +890,21 @@ export default function App() {
 
   const totalPanelsOnPage = currentResolvedPanels.length;
 
-  const getFocusStopCountForPanel = useCallback(
+  const getFocusStopsForPanel = useCallback(
     (
       panelIdx: number,
       panelsList: typeof currentResolvedPanels,
       natW: number,
       natH: number
-    ): number => {
-      if (panelIdx < 0 || panelsList.length <= 1) return 1;
+    ) => {
+      if (panelIdx < 0 || panelsList.length <= 1) return [];
       const targetPanel = panelsList[Math.min(panelIdx, panelsList.length - 1)];
-      if (!targetPanel) return 1;
+      if (!targetPanel) return [];
       const stageW =
         readingMode === 'tablet_pro' && viewportDims.w >= 768
           ? Math.round(viewportDims.w * 0.58)
           : viewportDims.w;
-      const stops = computePanelFocusStops({
+      return computePanelFocusStops({
         panel: targetPanel,
         allPanelsOnPage: panelsList,
         totalPanelsOnPage: panelsList.length,
@@ -878,8 +917,8 @@ export default function App() {
         readingScale: panelSizeSettings.readingScale,
         readingDirection: currentReadingDir,
         focusTallPanelText: readerRegime.focusTallPanelText,
+        showOversizedPanelOverview: readerRegime.showOversizedPanelOverview,
       });
-      return Math.max(1, stops.length);
     },
     [
       readingMode,
@@ -888,25 +927,41 @@ export default function App() {
       panelSizeSettings.readingScale,
       currentReadingDir,
       readerRegime.focusTallPanelText,
+      readerRegime.showOversizedPanelOverview,
     ]
   );
 
-  const currentPanelFocusCount = useMemo(
+  const getFocusStopCountForPanel = useCallback(
+    (
+      panelIdx: number,
+      panelsList: typeof currentResolvedPanels,
+      natW: number,
+      natH: number
+    ): number => {
+      const stops = getFocusStopsForPanel(panelIdx, panelsList, natW, natH);
+      return Math.max(1, stops.length);
+    },
+    [getFocusStopsForPanel]
+  );
+
+  const currentPanelFocusStops = useMemo(
     () =>
-      getFocusStopCountForPanel(
+      getFocusStopsForPanel(
         activePanelIndex,
         currentResolvedPanels,
         currentPageDims.w,
         currentPageDims.h
       ),
     [
-      getFocusStopCountForPanel,
+      getFocusStopsForPanel,
       activePanelIndex,
       currentResolvedPanels,
       currentPageDims.w,
       currentPageDims.h,
     ]
   );
+
+  const currentPanelFocusCount = Math.max(1, currentPanelFocusStops.length);
 
   // Clamp activeFocusIndex if viewport/settings reduce stop count
   useEffect(() => {
@@ -1316,14 +1371,18 @@ export default function App() {
           onDeleteComic={handleDeleteComic}
           onLoadDemoComic={handleLoadDemoComic}
           onDownloadDemoCbz={handleDownloadDemoCbz}
-          hasApiKey={hasSavedCustomKey}
+          hasApiKey={hasActiveProviderKey}
+          aiProvider={aiProvider}
           isStaticHost={isStaticHost}
           onOpenApiKeyModal={() => setShowApiKeyModal(true)}
+          onSwitchAiProvider={handleSwitchAiProvider}
         />
         {showApiKeyModal && (
           <ApiKeyModal
             lang={lang}
-            initialValue={customGeminiKeyInput}
+            initialProvider={aiProvider}
+            initialGeminiKey={customGeminiKeyInput}
+            initialOpenAiKey={customOpenAiKeyInput}
             onSave={handleSaveApiKeyFromModal}
             onDismiss={() => setShowApiKeyModal(false)}
           />
@@ -1358,13 +1417,18 @@ export default function App() {
   const isPageOnlyMode =
     readingMode === 'smart_grid' || readingMode === 'full_page';
 
-  const focusSuffix =
-    !isPageOnlyMode &&
-    !peekFullPage &&
-    activePanelIndex >= 0 &&
-    currentPanelFocusCount > 1
+  const hasOverviewStop = Boolean(currentPanelFocusStops[0]?.isPanelOverview);
+  const focusSuffix = (() => {
+    if (isPageOnlyMode || peekFullPage || activePanelIndex < 0) return '';
+    if (hasOverviewStop) {
+      if (activeFocusIndex <= 0) return '';
+      const subTotal = Math.max(1, currentPanelFocusCount - 1);
+      return ` · ${Math.min(activeFocusIndex, subTotal)}/${subTotal}`;
+    }
+    return currentPanelFocusCount > 1
       ? ` · ${Math.min(activeFocusIndex + 1, currentPanelFocusCount)}/${currentPanelFocusCount}`
       : '';
+  })();
 
   const panelProgressLabel = (() => {
     if (isPageOnlyMode || !currentPage?.analysis) {
@@ -1480,6 +1544,7 @@ export default function App() {
           peekFullPage={peekFullPage}
           reduceMotion={readerRegime.reduceMotion}
           focusTallPanelText={readerRegime.focusTallPanelText}
+          showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1499,6 +1564,7 @@ export default function App() {
           activeFocusIndex={activeFocusIndex}
           peekFullPage={peekFullPage}
           focusTallPanelText={readerRegime.focusTallPanelText}
+          showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -1515,6 +1581,7 @@ export default function App() {
           activePanelIndex={Math.max(0, activePanelIndex)}
           activeFocusIndex={activeFocusIndex}
           focusTallPanelText={readerRegime.focusTallPanelText}
+          showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
           readingDirection={currentReadingDir}
@@ -2013,6 +2080,34 @@ export default function App() {
                   </button>
                 </div>
 
+                {readerRegime.focusTallPanelText && (
+                  <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-slate-200 font-semibold text-xs">
+                        {tr.showOversizedPanelOverviewLabel}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {tr.showOversizedPanelOverviewHint}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() =>
+                        updateReaderRegime({
+                          showOversizedPanelOverview:
+                            !readerRegime.showOversizedPanelOverview,
+                        })
+                      }
+                      className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                        readerRegime.showOversizedPanelOverview
+                          ? 'bg-amber-400 text-[#09090D]'
+                          : 'bg-white/10 text-slate-300'
+                      }`}
+                    >
+                      {readerRegime.showOversizedPanelOverview ? tr.on : tr.off}
+                    </button>
+                  </div>
+                )}
+
                 <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
                   <div>
                     <div className="text-slate-200 font-semibold text-xs">
@@ -2350,62 +2445,141 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Gemini API Key */}
-              <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-slate-200 font-semibold text-[11px] whitespace-nowrap">
-                    {tr.customApiKeyLabel}
-                  </span>
+              {/* AI Provider + API Key (Google Gemini / ChatGPT OpenAI) */}
+              <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-slate-200 font-semibold text-[11px] whitespace-nowrap">
+                      {tr.aiProviderLabel}
+                    </span>
+                    <div className="flex items-center p-0.5 rounded-lg bg-[#121218] border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAiProvider('gemini');
+                          setAiProviderState('gemini');
+                          setQueueTick((t) => t + 1);
+                        }}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                          aiProvider === 'gemini'
+                            ? 'bg-amber-400 text-[#09090D]'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {tr.providerGeminiLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAiProvider('openai');
+                          setAiProviderState('openai');
+                          setQueueTick((t) => t + 1);
+                        }}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                          aiProvider === 'openai'
+                            ? 'bg-emerald-400 text-[#09090D]'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {tr.providerOpenAiLabel}
+                      </button>
+                    </div>
+                  </div>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${
-                      hasSavedCustomKey
+                      hasActiveProviderKey
                         ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
                         : 'bg-white/5 text-slate-400 border border-white/10'
                     }`}
                   >
-                    {hasSavedCustomKey
+                    {hasActiveProviderKey
                       ? tr.directModeBadge
-                      : isStaticHost
+                      : isStaticHost || aiProvider === 'openai'
                         ? tr.needApiKeyBadge
                         : tr.serverApiBadge}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                  <input
-                    type="password"
-                    value={customGeminiKeyInput}
-                    onChange={(e) => setCustomGeminiKeyInput(e.target.value)}
-                    onKeyDown={(e) => e.stopPropagation()}
-                    placeholder={tr.customApiKeyPlaceholder}
-                    autoComplete="off"
-                    className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#121218] border border-white/15 focus:border-amber-400/60 focus:outline-none text-[11px] text-slate-100 placeholder:text-slate-500"
-                  />
-                  <button
-                    onClick={() => {
-                      const trimmed = customGeminiKeyInput.trim();
-                      setCustomGeminiApiKey(trimmed);
-                      setHasSavedCustomKey(Boolean(trimmed));
-                      setQueueTick((t) => t + 1);
-                    }}
-                    className="h-7 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#09090D] font-bold text-[11px] shrink-0 cursor-pointer"
-                  >
-                    {tr.save}
-                  </button>
-                  {hasSavedCustomKey && (
+
+                {aiProvider === 'gemini' ? (
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                    <input
+                      type="password"
+                      value={customGeminiKeyInput}
+                      onChange={(e) => setCustomGeminiKeyInput(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      placeholder={tr.customApiKeyPlaceholder}
+                      autoComplete="off"
+                      className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#121218] border border-white/15 focus:border-amber-400/60 focus:outline-none text-[11px] text-slate-100 placeholder:text-slate-500"
+                    />
                     <button
                       onClick={() => {
-                        setCustomGeminiKeyInput('');
-                        setCustomGeminiApiKey('');
-                        setHasSavedCustomKey(false);
+                        const trimmed = customGeminiKeyInput.trim();
+                        setCustomGeminiApiKey(trimmed);
+                        setHasSavedCustomKey(Boolean(trimmed));
                         setQueueTick((t) => t + 1);
                       }}
-                      className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 font-semibold text-[11px] shrink-0 cursor-pointer"
-                      title={tr.resetKeyTooltip}
+                      className="h-7 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#09090D] font-bold text-[11px] shrink-0 cursor-pointer"
                     >
-                      {tr.reset}
+                      {tr.save}
                     </button>
-                  )}
-                </div>
+                    {hasSavedCustomKey && (
+                      <button
+                        onClick={() => {
+                          setCustomGeminiKeyInput('');
+                          setCustomGeminiApiKey('');
+                          setHasSavedCustomKey(false);
+                          setQueueTick((t) => t + 1);
+                        }}
+                        className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 font-semibold text-[11px] shrink-0 cursor-pointer"
+                        title={tr.resetKeyTooltip}
+                      >
+                        {tr.reset}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                      <input
+                        type="password"
+                        value={customOpenAiKeyInput}
+                        onChange={(e) => setCustomOpenAiKeyInput(e.target.value)}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        placeholder={tr.openAiModalPlaceholder}
+                        autoComplete="off"
+                        className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#121218] border border-white/15 focus:border-emerald-400/60 focus:outline-none text-[11px] text-slate-100 placeholder:text-slate-500"
+                      />
+                      <button
+                        onClick={() => {
+                          const trimmed = customOpenAiKeyInput.trim();
+                          setCustomOpenAiApiKey(trimmed);
+                          setHasSavedOpenAiKey(Boolean(trimmed));
+                          setQueueTick((t) => t + 1);
+                        }}
+                        className="h-7 px-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-[#09090D] font-bold text-[11px] shrink-0 cursor-pointer"
+                      >
+                        {tr.save}
+                      </button>
+                      {hasSavedOpenAiKey && (
+                        <button
+                          onClick={() => {
+                            setCustomOpenAiKeyInput('');
+                            setCustomOpenAiApiKey('');
+                            setHasSavedOpenAiKey(false);
+                            setQueueTick((t) => t + 1);
+                          }}
+                          className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 font-semibold text-[11px] shrink-0 cursor-pointer"
+                          title={tr.resetKeyTooltip}
+                        >
+                          {tr.reset}
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-snug">
+                      {tr.openAiModalNote}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}

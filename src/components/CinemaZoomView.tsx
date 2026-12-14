@@ -32,6 +32,7 @@ interface CinemaZoomViewProps {
   reduceMotion: boolean;
   /** Auto-focus dialogue clusters inside oversized/tall panels */
   focusTallPanelText: boolean;
+  showOversizedPanelOverview: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
   readingDirection: ReadingDirection;
@@ -139,6 +140,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   peekFullPage,
   reduceMotion,
   focusTallPanelText,
+  showOversizedPanelOverview,
   panelSizeSettings,
   paddingMode,
   readingDirection,
@@ -434,6 +436,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           readingScale: panelSizeSettings.readingScale,
           readingDirection,
           focusTallPanelText,
+          showOversizedPanelOverview,
         });
         const nextCam =
           nextStops[Math.min(Math.max(0, activeFocusIndex), nextStops.length - 1)] ||
@@ -504,6 +507,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     transitionStyle,
     reduceMotion,
     focusTallPanelText,
+    showOversizedPanelOverview,
   ]);
 
   const resolvedPanels: ResolvedPanel[] = useMemo(
@@ -559,6 +563,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         readingScale: panelSizeSettings.readingScale,
         readingDirection,
         focusTallPanelText,
+        showOversizedPanelOverview,
       }),
     [
       activePanel,
@@ -569,6 +574,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
       panelSizeSettings.readingScale,
       readingDirection,
       focusTallPanelText,
+      showOversizedPanelOverview,
     ]
   );
 
