@@ -9,6 +9,7 @@ This file tracks annotated Git backup tags created before major updates so you c
 | `backup-v5-a5c1388` | `a5c1388` | 2026-12-14 | Working backup before v6 smart layout, panel overview, and OpenAI connector |
 | `backup-v6-5864031` | `5864031` | 2026-12-14 | Working backup before v7 zoom-next indicator, panel border integrity, and Puter/OpenRouter 1-click login |
 | `backup-v7-9b345e5` | `9b345e5` | 2026-12-14 | Working backup before v8 minimal centered icon zoom indicator and full establishing background panel rule |
+| `backup-v8-1529ee3` | `1529ee3` | 2026-12-14 | Working backup before v8.1 fixing wide-panel Smart Text Focus threshold |
 
 ---
 

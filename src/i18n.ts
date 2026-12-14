@@ -363,8 +363,8 @@ const EN: Translations = {
   twoPageSpreadHint: 'Show two pages side by side on wide landscape screens',
   reduceMotionLabel: 'Reduce Motion (Anti-Dizziness)',
   reduceMotionHint: 'Use calm zero-pan cross-dissolve on every transition',
-  focusTallPanelTextLabel: 'Focus Text in Tall Panels',
-  focusTallPanelTextHint: 'Smartly frame dialogue clusters inside oversized full-height panels',
+  focusTallPanelTextLabel: 'Auto-Focus Small Text',
+  focusTallPanelTextHint: 'Smartly frame dialogue clusters inside wide or tall panels',
   showOversizedPanelOverviewLabel: 'Show Full Tall Panel First',
   showOversizedPanelOverviewHint: 'Show the entire tall/oversized panel before zooming into text clusters',
 
@@ -582,8 +582,8 @@ const RU: Translations = {
   twoPageSpreadHint: 'Показывать две страницы рядом на широких экранах',
   reduceMotionLabel: 'Уменьшение движения (Анти-головокружение)',
   reduceMotionHint: 'Спокойный кроссфейд без скольжения камеры на всех переходах',
-  focusTallPanelTextLabel: 'Фокус на текст в больших кадрах',
-  focusTallPanelTextHint: 'Умный фокус на кластеры диалогов в высоких полноразмерных кадрах',
+  focusTallPanelTextLabel: 'Приближать мелкий текст',
+  focusTallPanelTextHint: 'Умный фокус на кластеры диалогов в широких и высоких кадрах',
   showOversizedPanelOverviewLabel: 'Сначала весь высокий кадр',
   showOversizedPanelOverviewHint: 'Показывать весь высокий кадр целиком перед приближением к диалогам',
 

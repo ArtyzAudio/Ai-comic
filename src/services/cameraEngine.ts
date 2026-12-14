@@ -466,8 +466,8 @@ export function computePanelFocusStops(
     (safeStageH * 0.92) / panelH
   );
 
-  // STRICT trigger: never split normal panels whose whole-panel fit is already >= 72% of idealScale
-  if (fitViewportScale >= idealScale * 0.72) {
+  // Trigger whenever whole-panel fit is noticeably smaller (< 86%) than idealScale
+  if (fitViewportScale >= idealScale * 0.86) {
     return [wholeStop];
   }
 
@@ -497,20 +497,19 @@ export function computePanelFocusStops(
     return [wholeStop];
   }
 
-  // Comfortable reading viewport size in normalized 0..1000 page coordinates at idealScale * 0.95
-  const targetScale = idealScale * 0.95;
+  // Target focus window strictly at full idealScale in normalized 0..1000 page coordinates
   const winW = Math.min(
     panelNormW,
-    ((safeStageW * 0.88) / Math.max(0.05, targetScale) / pageNaturalWidth) * 1000
+    ((safeStageW * 0.86) / Math.max(0.05, idealScale) / pageNaturalWidth) * 1000
   );
   const winH = Math.min(
     panelNormH,
-    ((safeStageH * 0.84) / Math.max(0.05, targetScale) / pageNaturalHeight) *
+    ((safeStageH * 0.84) / Math.max(0.05, idealScale) / pageNaturalHeight) *
       1000
   );
 
-  const maxClusterW = winW * 0.85;
-  const maxClusterH = winH * 0.8;
+  const maxClusterW = winW * 0.8;
+  const maxClusterH = winH * 0.78;
 
   const sortedBoxes = sortTextBoxesReadingOrder(ownTextBoxes, readingDirection);
 
@@ -561,9 +560,15 @@ export function computePanelFocusStops(
   const panelCy = (pYmin + pYmax) / 2;
   const padMargin = 16;
 
+  const maxFocusW =
+    ((safeStageW * 0.9) / Math.max(0.05, idealScale) / pageNaturalWidth) * 1000;
+  const maxFocusH =
+    ((safeStageH * 0.88) / Math.max(0.05, idealScale) / pageNaturalHeight) *
+    1000;
+
   const clusterStops: PanelFocusStop[] = clusters.map((clusterBox): PanelFocusStop => {
-    // Expand cluster generously up to winW x winH inside panel.safe_box,
-    // biasing vertically slightly toward panelCy so the speaking character stays framed with the text!
+    // Expand cluster generously inside panel.safe_box, capped strictly at maxFocusW x maxFocusH
+    // (unless raw clusterBox is larger) so every focus stop renders at crisp idealScale!
     const cYmin = Math.max(pYmin, clusterBox[0] - padMargin);
     const cXmin = Math.max(pXmin, clusterBox[1] - padMargin);
     const cYmax = Math.min(pYmax, clusterBox[2] + padMargin);
@@ -574,8 +579,14 @@ export function computePanelFocusStops(
     const cCx = (cXmin + cXmax) / 2;
     const cCy = (cYmin + cYmax) / 2;
 
-    const desiredW = Math.min(panelNormW, Math.max(cW, winW));
-    const desiredH = Math.min(panelNormH, Math.max(cH, winH));
+    const desiredW = Math.min(
+      panelNormW,
+      Math.max(cW, Math.min(winW, maxFocusW))
+    );
+    const desiredH = Math.min(
+      panelNormH,
+      Math.max(cH, Math.min(winH, maxFocusH))
+    );
 
     // Bias vertical center gently toward panel visual center (max 28% of extra vertical slack)
     const extraH = Math.max(0, desiredH - cH);
@@ -652,17 +663,16 @@ export function computePanelFocusStops(
     };
   });
 
-  // Discard weak/pointless focus zooms (< 1.28x magnification over whole panel)
-  // so already-readable wide panels stay as 1 clean uncropped panel.
-  const meaningfulStops = clusterStops.filter(
-    (st) => st.scale >= fitViewportScale * 1.28
+  // Only discard focus stops if ALL resulting stops provide < 1.15x magnification over whole panel
+  const hasMeaningfulZoom = clusterStops.some(
+    (st) => st.scale >= fitViewportScale * 1.15
   );
-  if (meaningfulStops.length === 0) {
+  if (!hasMeaningfulZoom) {
     return [wholeStop];
   }
 
-  if (meaningfulStops.length >= 1 && showOversizedPanelOverview) {
-    return [{...wholeStop, isPanelOverview: true}, ...meaningfulStops];
+  if (clusterStops.length >= 1 && showOversizedPanelOverview) {
+    return [{...wholeStop, isPanelOverview: true}, ...clusterStops];
   }
-  return meaningfulStops;
+  return clusterStops;
 }
