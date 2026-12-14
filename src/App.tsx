@@ -1505,31 +1505,9 @@ export default function App() {
     readingMode === 'smart_grid' || readingMode === 'full_page';
 
   const hasOverviewStop = Boolean(currentPanelFocusStops[0]?.isPanelOverview);
-  const hasMoreFocusStopsAhead =
-    !isPageOnlyMode &&
-    !peekFullPage &&
-    Boolean(currentPage?.analysis) &&
-    activePanelIndex >= 0 &&
-    currentPanelFocusCount > 1 &&
-    activeFocusIndex < currentPanelFocusCount - 1;
 
   const focusSuffix = (() => {
     if (isPageOnlyMode || peekFullPage || activePanelIndex < 0) return '';
-    if (hasMoreFocusStopsAhead) {
-      const dots = Array.from({length: currentPanelFocusCount}, (_, i) =>
-        i === activeFocusIndex ? '●' : '○'
-      ).join(' ');
-      if (hasOverviewStop && activeFocusIndex === 0) {
-        return ` · ${tr.overviewTag} 🔍 ${dots}`;
-      }
-      const subTotal = hasOverviewStop
-        ? Math.max(1, currentPanelFocusCount - 1)
-        : currentPanelFocusCount;
-      const subIdx = hasOverviewStop
-        ? Math.min(activeFocusIndex, subTotal)
-        : Math.min(activeFocusIndex + 1, subTotal);
-      return ` · ${tr.zoomStepTag(subIdx, subTotal)} ${dots}`;
-    }
     if (hasOverviewStop) {
       if (activeFocusIndex <= 0) return '';
       const subTotal = Math.max(1, currentPanelFocusCount - 1);
@@ -1538,26 +1516,6 @@ export default function App() {
     return currentPanelFocusCount > 1
       ? ` · ${Math.min(activeFocusIndex + 1, currentPanelFocusCount)}/${currentPanelFocusCount}`
       : '';
-  })();
-
-  const nextZoomHintText = (() => {
-    if (isPageOnlyMode || peekFullPage || !currentPage?.analysis) return null;
-    if (activePanelIndex === -1 && totalPanelsOnPage > 1) {
-      return tr.nextPanelOneHint;
-    }
-    if (hasMoreFocusStopsAhead) {
-      if (hasOverviewStop && activeFocusIndex === 0) {
-        return tr.nextZoomTextHint(Math.max(1, currentPanelFocusCount - 1));
-      }
-      const totalZooms = hasOverviewStop
-        ? Math.max(1, currentPanelFocusCount - 1)
-        : currentPanelFocusCount;
-      const nextZoomNum = hasOverviewStop
-        ? Math.min(activeFocusIndex + 1, totalZooms)
-        : Math.min(activeFocusIndex + 2, totalZooms);
-      return tr.nextMoreTextHint(nextZoomNum, totalZooms);
-    }
-    return null;
   })();
 
   const panelProgressLabel = (() => {
@@ -1834,22 +1792,6 @@ export default function App() {
             )}
           </div>
         )}
-
-      {/* 2a. SUBTLE BOTTOM-RIGHT «NEXT TAP WILL ZOOM CLOSER» HINT PILL */}
-      {nextZoomHintText && !isImmersive && (
-        <div
-          style={{
-            bottom: hudVisible
-              ? '52px'
-              : 'max(18px, env(safe-area-inset-bottom, 0px))',
-            right: '14px',
-            opacity: 0.78,
-          }}
-          className="fixed z-30 pointer-events-none px-2.5 py-1 rounded-full bg-[#0B0B10]/85 border border-amber-400/35 text-amber-200 text-xs font-semibold shadow-lg backdrop-blur-sm"
-        >
-          🔍 {nextZoomHintText}
-        </div>
-      )}
 
       {/* 2b. UNOBTRUSIVE FORCE-SLICE BUTTON ON NON-COVER 1/1 PAGES */}
       {showForceSliceButton && !isImmersive && (

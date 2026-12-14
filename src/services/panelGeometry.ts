@@ -359,7 +359,13 @@ export function resolveTextSafePanels(
 
     for (const wp of workingPanels) {
       const ovArea = intersectionArea(wp.raw_box, tb.box_2d);
-      if (ovArea > bestOverlapArea) {
+      if (
+        ovArea > bestOverlapArea ||
+        (ovArea === bestOverlapArea &&
+          ovArea > 0 &&
+          bestPanel &&
+          boxArea(wp.raw_box) < boxArea(bestPanel.raw_box))
+      ) {
         bestOverlapArea = ovArea;
         bestPanel = wp;
       }

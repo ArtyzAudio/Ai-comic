@@ -7,6 +7,7 @@ import type {
   ResolvedPanel,
 } from '../types/comic';
 import {resolveTextSafePanels} from '../services/panelGeometry';
+import {ZoomNextIndicator} from './ZoomNextIndicator';
 import {
   computePanelFocusStops,
   type PanelSizeSettings,
@@ -463,6 +464,23 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
         >
           {renderSlideCard(frontSlide, isZoomed)}
         </div>
+      )}
+
+      {/* Centered minimal icon-only zoom indicator at bottom edge of active panel */}
+      {!peekFullPage && !isZoomed && (frontSlide || backSlide) && (
+        <ZoomNextIndicator
+          totalStops={focusStops.length}
+          activeStopIndex={safeFocusIndex}
+          className="fixed left-1/2 -translate-x-1/2 z-20"
+          style={{
+            top: `${Math.min(
+              viewportMetrics.h / 2 +
+                ((frontSlide || backSlide)?.renderH ?? 0) / 2 +
+                8,
+              Math.max(24, viewportMetrics.h - 36)
+            ).toFixed(1)}px`,
+          }}
+        />
       )}
 
       {isZoomed && (

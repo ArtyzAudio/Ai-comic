@@ -12,7 +12,7 @@ import {getTranslations, loadSavedLanguage} from '../i18n';
 import {isPuterSignedIn} from './puterAuth';
 import {getCustomOpenRouterApiKey} from './openRouterAuth';
 
-export const CURRENT_ANALYSIS_VERSION = 7;
+export const CURRENT_ANALYSIS_VERSION = 8;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 export const AI_PROVIDER_STORAGE_KEY = 'comix_ai_provider_v1';
 export const CUSTOM_OPENAI_KEY_STORAGE_KEY = 'comix_openai_api_key';
@@ -300,6 +300,7 @@ STEP-BY-STEP EDITORIAL RULES:
    - STRICT BORDER INTEGRITY RULE: NEVER arbitrarily split a single continuous panel (such as a tall vertical column enclosed by ONE unbroken outer border with NO interior horizontal divider/gutter) into two separate overlapping panels! Return it as ONE complete panel — the reader's Smart Text Focus will automatically zoom into its top and bottom dialogue cleanly after showing the whole column first. Also ensure every panel's box_2d captures the complete character/artwork inside its actual border without cutting off shoulders/limbs at the bottom edge.
    - BORDER-STRADDLING BUBBLES: Ensure EVERY panel's box_2d strictly includes all speech bubbles belonging to that panel without slicing left/right edges. If a speech bubble physically straddles a panel border (overlapping two adjacent panels), include that bubble's ID in text_ids for ANY panel whose border cuts through it so no word is ever left half-cut!
    - LARGE / FULL-HEIGHT PANELS: On large/full-height panels (like a full-page group shot or tall vertical splash with dialogue), detect EVERY speech bubble/caption inside it in text_boxes and link them in text_ids — and do NOT link bubbles belonging to smaller inset panels to the background panel behind them.
+   - CRITICAL — FULL SCENIC / ESTABLISHING PANELS (NEVER DRAW A "BUBBLES-ONLY" BOX!): In modern comics, a large establishing/background panel (showing a landscape, ruined city, stones/rubble, battlefield, room, or wide scene) frequently has 1 or 2 smaller framed inset panels sitting on top of its corners or edges. You MUST give the background/establishing panel its FULL TRUE OUTER BORDER enclosing the ENTIRE artwork (buildings, ground, stones, rubble, characters, AND its floating speech bubbles) — NEVER draw a small rectangle tightly hugging ONLY floating speech bubbles in the sky while cutting off the scenery underneath! Overlapping boxes are 100% expected and encouraged whenever inset panels sit inside a larger establishing panel. Our reader will automatically show the full establishing scene first and then zoom into its speech bubbles.
    - story_beat: Write a concise 6–12 word summary of the panel's dialogue/action, explicitly noting sentence bridges (e.g. ends with "--", starts with "--", Q&A, or cause -> effect).
    - Only if is_splash is strictly true, return one panel p1 with box_2d [0, 0, 1000, 1000].
 7. UNIVERSAL COMIC LAYOUT GRAMMAR & reading_order:

@@ -9,6 +9,7 @@ import type {
   TransitionSpeed,
 } from '../types/comic';
 import {resolveTextSafePanels} from '../services/panelGeometry';
+import {ZoomNextIndicator} from './ZoomNextIndicator';
 import {
   computePanelFocusStops,
   TRANSITION_SPEED_MS,
@@ -578,10 +579,11 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     ]
   );
 
-  const camera =
-    focusStops[
-      Math.min(Math.max(0, displayedPage.focusIndex), focusStops.length - 1)
-    ] || focusStops[0];
+  const activeFocusStopIndex = Math.min(
+    Math.max(0, displayedPage.focusIndex),
+    Math.max(0, focusStops.length - 1)
+  );
+  const camera = focusStops[activeFocusStopIndex] || focusStops[0];
 
   const natW = displayedPage.w;
   const natH = displayedPage.h;
@@ -593,6 +595,23 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     : camera.scale;
   const activeFocusX = manualZoom ? manualZoom.focusNatX : baseFocusX;
   const activeFocusY = manualZoom ? manualZoom.focusNatY : baseFocusY;
+
+  const indicatorBox: Box2D =
+    activePanel && !camera.isFullPage ? activePanel.safe_box : [0, 0, 1000, 1000];
+  const indNatCx = (((indicatorBox[1] + indicatorBox[3]) / 2) / 1000) * natW;
+  const indNatBottomY = (indicatorBox[2] / 1000) * natH;
+  const indScreenCx =
+    viewportMetrics.w / 2 + activeScale * (indNatCx - activeFocusX);
+  const indScreenBottomY =
+    viewportMetrics.h / 2 + activeScale * (indNatBottomY - activeFocusY);
+  const indPillLeft = Math.min(
+    Math.max(48, indScreenCx),
+    Math.max(48, viewportMetrics.w - 48)
+  );
+  const indPillTop = Math.min(
+    Math.max(24, indScreenBottomY + 8),
+    Math.max(24, viewportMetrics.h - 36)
+  );
 
   const tx = natW / 2 - activeFocusX;
   const ty = natH / 2 - activeFocusY;
@@ -1019,6 +1038,23 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Centered minimal icon-only zoom indicator at bottom edge of active panel */}
+      {!peekFullPage && !manualZoom && (
+        <ZoomNextIndicator
+          totalStops={focusStops.length}
+          activeStopIndex={activeFocusStopIndex}
+          isPageOverview={
+            displayedPage.panelIndex < 0 && resolvedPanels.length > 1
+          }
+          className="fixed z-20"
+          style={{
+            left: `${indPillLeft.toFixed(1)}px`,
+            top: `${indPillTop.toFixed(1)}px`,
+            transform: 'translateX(-50%)',
+          }}
+        />
+      )}
 
       {/* Subtle reset pill shown ONLY when manual 1.8x zoom is active */}
       {manualZoom && (

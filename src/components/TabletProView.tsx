@@ -6,6 +6,7 @@ import type {
   ResolvedPanel,
 } from '../types/comic';
 import {resolveTextSafePanels} from '../services/panelGeometry';
+import {ZoomNextIndicator} from './ZoomNextIndicator';
 import {
   cropPanelFromHighResPage,
   type CroppedPanelResult,
@@ -516,6 +517,24 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
             <div className="w-64 h-64 rounded-xl bg-[#101015] border border-white/[0.06] animate-pulse" />
           )}
         </div>
+
+        {/* Centered minimal icon-only zoom indicator at bottom edge of active panel */}
+        {!isZoomedIn && cropped && (
+          <ZoomNextIndicator
+            totalStops={focusStops.length}
+            activeStopIndex={Math.min(
+              Math.max(0, activeFocusIndex),
+              Math.max(0, focusStops.length - 1)
+            )}
+            className="absolute left-1/2 -translate-x-1/2 z-20"
+            style={{
+              top: `${Math.min(
+                stageMetrics.h / 2 + camera.renderedPanelH / 2 + 8,
+                Math.max(24, stageMetrics.h - 36)
+              ).toFixed(1)}px`,
+            }}
+          />
+        )}
 
         {/* Subtle 1.8x manual zoom toggle in bottom-right corner */}
         <button
