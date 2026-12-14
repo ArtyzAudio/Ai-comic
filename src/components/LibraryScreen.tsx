@@ -164,32 +164,31 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               {onSwitchAiProvider && (
                 <div
-                  className="hidden sm:flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10"
+                  className="hidden md:flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10"
                   role="group"
                   aria-label={tr.aiProviderLabel}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSwitchAiProvider('gemini')}
-                    className={`h-8 px-2.5 rounded-[9px] text-[11px] font-bold transition-colors cursor-pointer ${
-                      aiProvider === 'gemini'
-                        ? 'bg-amber-400 text-[#09090D]'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Gemini
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSwitchAiProvider('openai')}
-                    className={`h-8 px-2.5 rounded-[9px] text-[11px] font-bold transition-colors cursor-pointer ${
-                      aiProvider === 'openai'
-                        ? 'bg-emerald-400 text-[#09090D]'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    ChatGPT
-                  </button>
+                  {(
+                    [
+                      {id: 'puter', label: 'Puter', activeClass: 'bg-sky-400 text-[#09090D]'},
+                      {id: 'openrouter', label: 'OpenRouter', activeClass: 'bg-violet-400 text-[#09090D]'},
+                      {id: 'gemini', label: 'Gemini', activeClass: 'bg-amber-400 text-[#09090D]'},
+                      {id: 'openai', label: 'ChatGPT', activeClass: 'bg-emerald-400 text-[#09090D]'},
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onSwitchAiProvider(opt.id)}
+                      className={`h-8 px-2 rounded-[9px] text-[11px] font-bold transition-colors cursor-pointer ${
+                        aiProvider === opt.id
+                          ? opt.activeClass
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               )}
               <button
@@ -208,7 +207,17 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               >
                 <KeyRound className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">
-                  {hasApiKey ? tr.apiKeyButtonSaved : tr.apiKeyButtonMissing}
+                  {hasApiKey
+                    ? `${
+                        aiProvider === 'puter'
+                          ? 'Puter'
+                          : aiProvider === 'openrouter'
+                            ? 'OpenRouter'
+                            : aiProvider === 'openai'
+                              ? 'ChatGPT'
+                              : 'Gemini'
+                      } ✓`
+                    : tr.apiKeyButtonMissing}
                 </span>
               </button>
             </div>

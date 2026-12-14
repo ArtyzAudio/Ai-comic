@@ -547,20 +547,49 @@ export function resolveTextSafePanels(
       const paddedOverlapArea = intersectionArea(paddedBox, tbBox);
 
       if (coreOverlapRatio >= 0.2 && coreOverlapRatio < 0.95) {
-        // Case A: True Border-Straddling Bubble -> expand touching edge(s) to enclose 100% + 1.2% margin
-        // (capped at +38% dimension growth so we never swallow a whole neighbor panel)
-        const candTop = Math.min(paddedBox[0], clamp(tbBox[0] - straddleMargin));
-        const candLeft = Math.min(paddedBox[1], clamp(tbBox[1] - straddleMargin));
-        const candBottom = Math.max(paddedBox[2], clamp(tbBox[2] + straddleMargin));
-        const candRight = Math.max(paddedBox[3], clamp(tbBox[3] + straddleMargin));
+        // Prevent duplicate speech bubbles across adjacent panels:
+        // If ANOTHER panel already owns >= 75% of this bubble inside its core box
+        // (and this panel isn't the primary higher-overlap owner), do NOT expand to steal it!
+        const ownedByAnotherPanel = orderedPanels.some((other) => {
+          if (other === wp) return false;
+          const otherRatio = intersectionArea(other.safe_box, tbBox) / tbArea;
+          if (otherRatio < 0.75) return false;
+          const isCurrentPrimary =
+            wp.attachedTextIds.has(tb.id) && coreOverlapRatio > otherRatio;
+          return !isCurrentPrimary;
+        });
 
-        const newW = candRight - candLeft;
-        const newH = candBottom - candTop;
-        if ((newW - coreW) / coreW <= 0.38 && (newH - coreH) / coreH <= 0.38) {
-          paddedBox[0] = candTop;
-          paddedBox[1] = candLeft;
-          paddedBox[2] = candBottom;
-          paddedBox[3] = candRight;
+        if (ownedByAnotherPanel) {
+          // Clamp safety margin on the touching edge so we never nibble into the neighbor's bubble
+          const gutterGap = 2;
+          if (tbBox[1] >= coreBox[3] - 4 && paddedBox[3] > tbBox[1]) {
+            paddedBox[3] = Math.max(coreBox[3], clamp(tbBox[1] - gutterGap));
+          }
+          if (tbBox[3] <= coreBox[1] + 4 && paddedBox[1] < tbBox[3]) {
+            paddedBox[1] = Math.min(coreBox[1], clamp(tbBox[3] + gutterGap));
+          }
+          if (tbBox[0] >= coreBox[2] - 4 && paddedBox[2] > tbBox[0]) {
+            paddedBox[2] = Math.max(coreBox[2], clamp(tbBox[0] - gutterGap));
+          }
+          if (tbBox[2] <= coreBox[0] + 4 && paddedBox[0] < tbBox[2]) {
+            paddedBox[0] = Math.min(coreBox[0], clamp(tbBox[2] + gutterGap));
+          }
+        } else {
+          // Case A: True Border-Straddling Bubble -> expand touching edge(s) to enclose 100% + 1.2% margin
+          // (capped at +38% dimension growth so we never swallow a whole neighbor panel)
+          const candTop = Math.min(paddedBox[0], clamp(tbBox[0] - straddleMargin));
+          const candLeft = Math.min(paddedBox[1], clamp(tbBox[1] - straddleMargin));
+          const candBottom = Math.max(paddedBox[2], clamp(tbBox[2] + straddleMargin));
+          const candRight = Math.max(paddedBox[3], clamp(tbBox[3] + straddleMargin));
+
+          const newW = candRight - candLeft;
+          const newH = candBottom - candTop;
+          if ((newW - coreW) / coreW <= 0.38 && (newH - coreH) / coreH <= 0.38) {
+            paddedBox[0] = candTop;
+            paddedBox[1] = candLeft;
+            paddedBox[2] = candBottom;
+            paddedBox[3] = candRight;
+          }
         }
       } else if (coreOverlapRatio < 0.12 && paddedOverlapArea > 0) {
         // Case B: Padding Nibble -> pull back ONLY the safety margin that poked into a neighbor's bubble!

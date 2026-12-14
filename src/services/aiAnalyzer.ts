@@ -9,13 +9,15 @@ import type {
   TextBoxKind,
 } from '../types/comic';
 import {getTranslations, loadSavedLanguage} from '../i18n';
+import {isPuterSignedIn} from './puterAuth';
+import {getCustomOpenRouterApiKey} from './openRouterAuth';
 
-export const CURRENT_ANALYSIS_VERSION = 6;
+export const CURRENT_ANALYSIS_VERSION = 7;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 export const AI_PROVIDER_STORAGE_KEY = 'comix_ai_provider_v1';
 export const CUSTOM_OPENAI_KEY_STORAGE_KEY = 'comix_openai_api_key';
 
-export type AiProvider = 'gemini' | 'openai';
+export type AiProvider = 'puter' | 'openrouter' | 'gemini' | 'openai';
 
 let backendUnavailableDetected = false;
 
@@ -63,9 +65,16 @@ export function setCustomGeminiApiKey(rawKey: string): void {
 export function getAiProvider(): AiProvider {
   if (typeof window === 'undefined') return 'gemini';
   try {
-    return window.localStorage.getItem(AI_PROVIDER_STORAGE_KEY) === 'openai'
-      ? 'openai'
-      : 'gemini';
+    const val = window.localStorage.getItem(AI_PROVIDER_STORAGE_KEY);
+    if (
+      val === 'puter' ||
+      val === 'openrouter' ||
+      val === 'gemini' ||
+      val === 'openai'
+    ) {
+      return val;
+    }
+    return 'gemini';
   } catch {
     return 'gemini';
   }
@@ -104,7 +113,16 @@ export function setCustomOpenAiApiKey(rawKey: string): void {
 }
 
 export function hasAnyConfiguredAiKey(): boolean {
-  return Boolean(getCustomGeminiApiKey() || getCustomOpenAiApiKey());
+  return Boolean(
+    isPuterSignedIn() ||
+      getCustomOpenRouterApiKey() ||
+      getCustomGeminiApiKey() ||
+      getCustomOpenAiApiKey()
+  );
+}
+
+export function hasAnyAiAuth(): boolean {
+  return hasAnyConfiguredAiKey();
 }
 
 function clampCoord(val: number): number {
@@ -279,6 +297,7 @@ STEP-BY-STEP EDITORIAL RULES:
    - Make box_2d tightly enclose the full bubble/caption border AND all text inside it.
 6. panels: Detect EVERY drawn panel on the page (pay special attention to rows with 3 narrow side-by-side panels, tall vertical columns, silent/SFX-only panels, and inset panels).
    - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"], story_beat: "6-12 word summary of dialogue/action" }.
+   - STRICT BORDER INTEGRITY RULE: NEVER arbitrarily split a single continuous panel (such as a tall vertical column enclosed by ONE unbroken outer border with NO interior horizontal divider/gutter) into two separate overlapping panels! Return it as ONE complete panel — the reader's Smart Text Focus will automatically zoom into its top and bottom dialogue cleanly after showing the whole column first. Also ensure every panel's box_2d captures the complete character/artwork inside its actual border without cutting off shoulders/limbs at the bottom edge.
    - BORDER-STRADDLING BUBBLES: Ensure EVERY panel's box_2d strictly includes all speech bubbles belonging to that panel without slicing left/right edges. If a speech bubble physically straddles a panel border (overlapping two adjacent panels), include that bubble's ID in text_ids for ANY panel whose border cuts through it so no word is ever left half-cut!
    - LARGE / FULL-HEIGHT PANELS: On large/full-height panels (like a full-page group shot or tall vertical splash with dialogue), detect EVERY speech bubble/caption inside it in text_boxes and link them in text_ids — and do NOT link bubbles belonging to smaller inset panels to the background panel behind them.
    - story_beat: Write a concise 6–12 word summary of the panel's dialogue/action, explicitly noting sentence bridges (e.g. ends with "--", starts with "--", Q&A, or cause -> effect).
@@ -491,6 +510,224 @@ async function requestPageAnalysisDirectFromBrowser(
 }
 
 const OPENAI_FALLBACK_MODELS = ['gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4o'] as const;
+const PUTER_FALLBACK_MODELS = [
+  'google/gemini-2.5-flash',
+  'gpt-4o-mini',
+  'gpt-4.1-mini',
+] as const;
+const OPENROUTER_FALLBACK_MODELS = [
+  'google/gemini-2.5-flash',
+  'openai/gpt-4.1-mini',
+  'openai/gpt-4o-mini',
+] as const;
+
+function parseModelJsonPayload(
+  responseText: string,
+  forceSlice: boolean
+): Record<string, unknown> {
+  let rawText = responseText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const firstBrace = rawText.indexOf('{');
+  const lastBrace = rawText.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    rawText = rawText.slice(firstBrace, lastBrace + 1);
+  }
+  const parsed = JSON.parse(rawText) as Record<string, unknown>;
+  const parsedPanels = Array.isArray(parsed.panels) ? parsed.panels : [];
+  const safeIsSplash =
+    forceSlice || parsedPanels.length >= 2 ? false : Boolean(parsed.is_splash);
+  return {
+    ...parsed,
+    is_splash: safeIsSplash,
+  };
+}
+
+function extractPuterResponseText(res: unknown): string {
+  if (typeof res === 'string') return res.trim();
+  if (!res || typeof res !== 'object') return '';
+  const obj = res as {
+    text?: unknown;
+    message?: {content?: unknown};
+    choices?: Array<{message?: {content?: unknown}}>;
+  };
+  if (typeof obj.text === 'string') return obj.text.trim();
+  const content =
+    obj.message?.content ?? obj.choices?.[0]?.message?.content ?? undefined;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((block) => {
+        if (typeof block === 'string') return block;
+        if (block && typeof block === 'object' && 'text' in block) {
+          return String((block as {text?: unknown}).text || '');
+        }
+        return '';
+      })
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
+/**
+ * Direct-from-Browser Puter.js AI Vision call (100% Free User-Pays, ZERO API keys needed!)
+ */
+async function requestPageAnalysisPuterFromBrowser(
+  payload: PageAnalysisRequestPayload
+): Promise<Record<string, unknown>> {
+  const tr = getTranslations(loadSavedLanguage());
+  const chatFn = window.puter?.ai?.chat;
+  if (!chatFn) {
+    throw new Error(tr.errAiNoKey);
+  }
+
+  const imageDataUrl = payload.imageBase64.startsWith('data:')
+    ? payload.imageBase64
+    : `data:${payload.mimeType || 'image/jpeg'};base64,${payload.imageBase64}`;
+  const {promptText} = buildPromptAndSchema(payload);
+
+  let responseText = '';
+  for (let i = 0; i < PUTER_FALLBACK_MODELS.length; i++) {
+    const model = PUTER_FALLBACK_MODELS[i];
+    try {
+      const res = await chatFn(
+        [
+          {
+            role: 'user',
+            content: [
+              {type: 'text', text: promptText},
+              {type: 'image_url', image_url: {url: imageDataUrl}},
+            ],
+          },
+        ],
+        {model, temperature: 0.1, max_tokens: 4096}
+      );
+      const text = extractPuterResponseText(res);
+      if (text) {
+        responseText = text;
+        break;
+      }
+    } catch {
+      if (i < PUTER_FALLBACK_MODELS.length - 1) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+  }
+
+  if (!responseText) {
+    throw new Error(tr.errAiOverloaded);
+  }
+
+  return parseModelJsonPayload(responseText, payload.forceSlice);
+}
+
+/**
+ * Direct-from-Browser OpenRouter Vision REST API call (1-click OAuth PKCE key)
+ */
+async function requestPageAnalysisOpenRouterFromBrowser(
+  apiKey: string,
+  payload: PageAnalysisRequestPayload
+): Promise<Record<string, unknown>> {
+  const tr = getTranslations(loadSavedLanguage());
+  const imageDataUrl = payload.imageBase64.startsWith('data:')
+    ? payload.imageBase64
+    : `data:${payload.mimeType || 'image/jpeg'};base64,${payload.imageBase64}`;
+  const {promptText} = buildPromptAndSchema(payload);
+
+  const callOpenRouterOnce = async (model: string): Promise<string> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 25000);
+    try {
+      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+          'HTTP-Referer':
+            typeof window !== 'undefined' ? window.location.origin : '',
+          'X-Title': 'ComiX AI',
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          max_tokens: 4096,
+          response_format: {type: 'json_object'},
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are an expert comic book editor and layout analyzer. Return ONLY valid JSON matching the exact schema requested.',
+            },
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'image_url',
+                  image_url: {url: imageDataUrl, detail: 'high'},
+                },
+                {type: 'text', text: promptText},
+              ],
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      const bodyText = await res.text();
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('INVALID_API_KEY');
+        }
+        if (res.status === 402) {
+          throw new Error('OPENROUTER_QUOTA');
+        }
+        throw new Error(`HTTP_${res.status}`);
+      }
+
+      const json = JSON.parse(bodyText) as {
+        choices?: Array<{message?: {content?: string}}>;
+      };
+      const text = (json.choices?.[0]?.message?.content || '').trim();
+      if (!text) throw new Error('EMPTY_RESPONSE');
+      return text;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  let responseText = '';
+  let invalidKeyError = false;
+  let quotaError = false;
+
+  for (let i = 0; i < OPENROUTER_FALLBACK_MODELS.length; i++) {
+    const model = OPENROUTER_FALLBACK_MODELS[i];
+    try {
+      responseText = await callOpenRouterOnce(model);
+      if (responseText) break;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'INVALID_API_KEY') {
+        invalidKeyError = true;
+        break;
+      }
+      if (msg === 'OPENROUTER_QUOTA') {
+        quotaError = true;
+        break;
+      }
+      if (i < OPENROUTER_FALLBACK_MODELS.length - 1) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+  }
+
+  if (invalidKeyError) throw new Error(tr.errAiInvalidKey);
+  if (quotaError) throw new Error(tr.errOpenAiQuota);
+  if (!responseText) throw new Error(tr.errAiOverloaded);
+
+  return parseModelJsonPayload(responseText, payload.forceSlice);
+}
 
 /**
  * Direct-from-Browser OpenAI Vision REST API call (ChatGPT / OpenAI provider)
@@ -695,6 +932,24 @@ async function requestPageAnalysisFromBackend(
 ): Promise<Record<string, unknown>> {
   const tr = getTranslations(loadSavedLanguage());
   const provider = getAiProvider();
+
+  if (provider === 'puter') {
+    if (isPuterSignedIn()) {
+      return await requestPageAnalysisPuterFromBrowser(payload);
+    }
+    throw new Error(tr.errAiNoKey);
+  }
+
+  if (provider === 'openrouter') {
+    const openRouterKey = getCustomOpenRouterApiKey();
+    if (openRouterKey) {
+      return await requestPageAnalysisOpenRouterFromBrowser(
+        openRouterKey,
+        payload
+      );
+    }
+    throw new Error(tr.errAiNoKey);
+  }
 
   if (provider === 'openai') {
     const openAiKey = getCustomOpenAiApiKey();

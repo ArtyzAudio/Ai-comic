@@ -35,6 +35,17 @@ import {
   setCustomGeminiApiKey,
   setCustomOpenAiApiKey,
 } from './services/aiAnalyzer';
+import {
+  isPuterSignedIn,
+  signInWithPuter,
+  signOutPuter,
+} from './services/puterAuth';
+import {
+  completeOpenRouterOAuthIfPresent,
+  getCustomOpenRouterApiKey,
+  setCustomOpenRouterApiKey,
+  startOpenRouterOAuth,
+} from './services/openRouterAuth';
 import {resolveTextSafePanels} from './services/panelGeometry';
 import {
   getPageNaturalDimensions,
@@ -220,15 +231,74 @@ export default function App() {
   const [hasSavedOpenAiKey, setHasSavedOpenAiKey] = useState<boolean>(() =>
     Boolean(getCustomOpenAiApiKey())
   );
+  const [customOpenRouterKeyInput, setCustomOpenRouterKeyInput] =
+    useState<string>(getCustomOpenRouterApiKey);
+  const [hasSavedOpenRouterKey, setHasSavedOpenRouterKey] = useState<boolean>(
+    () => Boolean(getCustomOpenRouterApiKey())
+  );
+  const [puterSignedIn, setPuterSignedIn] = useState<boolean>(() =>
+    isPuterSignedIn()
+  );
+  const [oauthToast, setOauthToast] = useState<string | null>(null);
   const [showApiKeyModal, setShowApiKeyModal] = useState<boolean>(
     () => isStaticHostingEnvironment() && !hasAnyConfiguredAiKey()
   );
 
+  // Check on mount for OpenRouter PKCE OAuth callback (`?code=...`)
+  useEffect(() => {
+    let active = true;
+    completeOpenRouterOAuthIfPresent().then((res) => {
+      if (!active) return;
+      if (res.connected) {
+        const savedKey = getCustomOpenRouterApiKey();
+        setCustomOpenRouterKeyInput(savedKey);
+        setHasSavedOpenRouterKey(Boolean(savedKey));
+        setAiProvider('openrouter');
+        setAiProviderState('openrouter');
+        setShowApiKeyModal(false);
+        setQueueTick((t) => t + 1);
+        setOauthToast(tr.openRouterOAuthSuccessToast);
+        window.setTimeout(() => setOauthToast(null), 5000);
+      } else if (res.error) {
+        setErrorBanner(res.error);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-check Puter sign-in status once async Puter SDK finishes loading
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const signed = isPuterSignedIn();
+      setPuterSignedIn(signed);
+      if (signed) {
+        setShowApiKeyModal((prev) =>
+          prev && hasAnyConfiguredAiKey() ? false : prev
+        );
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const hasActiveProviderKey =
-    aiProvider === 'openai' ? hasSavedOpenAiKey : hasSavedCustomKey;
+    aiProvider === 'puter'
+      ? puterSignedIn
+      : aiProvider === 'openrouter'
+        ? hasSavedOpenRouterKey
+        : aiProvider === 'openai'
+          ? hasSavedOpenAiKey
+          : hasSavedCustomKey;
 
   const handleSaveApiKeyFromModal = useCallback(
-    (payload: {provider: AiProvider; geminiKey: string; openAiKey: string}) => {
+    (payload: {
+      provider: AiProvider;
+      geminiKey: string;
+      openAiKey: string;
+      openRouterKey: string;
+    }) => {
       setAiProvider(payload.provider);
       setAiProviderState(payload.provider);
       setCustomGeminiApiKey(payload.geminiKey);
@@ -237,6 +307,10 @@ export default function App() {
       setCustomOpenAiApiKey(payload.openAiKey);
       setCustomOpenAiKeyInput(payload.openAiKey);
       setHasSavedOpenAiKey(Boolean(payload.openAiKey));
+      setCustomOpenRouterApiKey(payload.openRouterKey);
+      setCustomOpenRouterKeyInput(payload.openRouterKey);
+      setHasSavedOpenRouterKey(Boolean(payload.openRouterKey));
+      setPuterSignedIn(isPuterSignedIn());
       setShowApiKeyModal(false);
       setQueueTick((t) => t + 1);
     },
@@ -247,7 +321,11 @@ export default function App() {
     (nextProvider: AiProvider) => {
       setAiProvider(nextProvider);
       setAiProviderState(nextProvider);
-      if (nextProvider === 'openai' && !hasSavedOpenAiKey) {
+      if (nextProvider === 'puter' && !isPuterSignedIn()) {
+        setShowApiKeyModal(true);
+      } else if (nextProvider === 'openrouter' && !hasSavedOpenRouterKey) {
+        setShowApiKeyModal(true);
+      } else if (nextProvider === 'openai' && !hasSavedOpenAiKey) {
         setShowApiKeyModal(true);
       } else if (nextProvider === 'gemini' && isStaticHost && !hasSavedCustomKey) {
         setShowApiKeyModal(true);
@@ -255,7 +333,7 @@ export default function App() {
         setQueueTick((t) => t + 1);
       }
     },
-    [hasSavedOpenAiKey, hasSavedCustomKey, isStaticHost]
+    [hasSavedOpenRouterKey, hasSavedOpenAiKey, hasSavedCustomKey, isStaticHost]
   );
 
   // Smart Full-Issue Background Processing Queue (strictly 1 page at a time, 650ms pacing)
@@ -1380,12 +1458,21 @@ export default function App() {
         {showApiKeyModal && (
           <ApiKeyModal
             lang={lang}
-            initialProvider={aiProvider}
+            initialProvider={
+              hasAnyConfiguredAiKey() ? aiProvider : 'puter'
+            }
             initialGeminiKey={customGeminiKeyInput}
             initialOpenAiKey={customOpenAiKeyInput}
+            initialOpenRouterKey={customOpenRouterKeyInput}
             onSave={handleSaveApiKeyFromModal}
+            onPuterStatusChange={() => setPuterSignedIn(isPuterSignedIn())}
             onDismiss={() => setShowApiKeyModal(false)}
           />
+        )}
+        {oauthToast && (
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-emerald-950/95 border border-emerald-400/45 text-emerald-100 text-xs sm:text-sm font-semibold shadow-2xl">
+            {oauthToast}
+          </div>
         )}
       </>
     );
@@ -1418,8 +1505,31 @@ export default function App() {
     readingMode === 'smart_grid' || readingMode === 'full_page';
 
   const hasOverviewStop = Boolean(currentPanelFocusStops[0]?.isPanelOverview);
+  const hasMoreFocusStopsAhead =
+    !isPageOnlyMode &&
+    !peekFullPage &&
+    Boolean(currentPage?.analysis) &&
+    activePanelIndex >= 0 &&
+    currentPanelFocusCount > 1 &&
+    activeFocusIndex < currentPanelFocusCount - 1;
+
   const focusSuffix = (() => {
     if (isPageOnlyMode || peekFullPage || activePanelIndex < 0) return '';
+    if (hasMoreFocusStopsAhead) {
+      const dots = Array.from({length: currentPanelFocusCount}, (_, i) =>
+        i === activeFocusIndex ? '●' : '○'
+      ).join(' ');
+      if (hasOverviewStop && activeFocusIndex === 0) {
+        return ` · ${tr.overviewTag} 🔍 ${dots}`;
+      }
+      const subTotal = hasOverviewStop
+        ? Math.max(1, currentPanelFocusCount - 1)
+        : currentPanelFocusCount;
+      const subIdx = hasOverviewStop
+        ? Math.min(activeFocusIndex, subTotal)
+        : Math.min(activeFocusIndex + 1, subTotal);
+      return ` · ${tr.zoomStepTag(subIdx, subTotal)} ${dots}`;
+    }
     if (hasOverviewStop) {
       if (activeFocusIndex <= 0) return '';
       const subTotal = Math.max(1, currentPanelFocusCount - 1);
@@ -1428,6 +1538,26 @@ export default function App() {
     return currentPanelFocusCount > 1
       ? ` · ${Math.min(activeFocusIndex + 1, currentPanelFocusCount)}/${currentPanelFocusCount}`
       : '';
+  })();
+
+  const nextZoomHintText = (() => {
+    if (isPageOnlyMode || peekFullPage || !currentPage?.analysis) return null;
+    if (activePanelIndex === -1 && totalPanelsOnPage > 1) {
+      return tr.nextPanelOneHint;
+    }
+    if (hasMoreFocusStopsAhead) {
+      if (hasOverviewStop && activeFocusIndex === 0) {
+        return tr.nextZoomTextHint(Math.max(1, currentPanelFocusCount - 1));
+      }
+      const totalZooms = hasOverviewStop
+        ? Math.max(1, currentPanelFocusCount - 1)
+        : currentPanelFocusCount;
+      const nextZoomNum = hasOverviewStop
+        ? Math.min(activeFocusIndex + 1, totalZooms)
+        : Math.min(activeFocusIndex + 2, totalZooms);
+      return tr.nextMoreTextHint(nextZoomNum, totalZooms);
+    }
+    return null;
   })();
 
   const panelProgressLabel = (() => {
@@ -1659,21 +1789,28 @@ export default function App() {
         </button>
       )}
 
-      {/* 2. NON-OVERLAPPING AI GEOMETRY STATUS / ERROR PILL */}
+      {/* 2. NON-OVERLAPPING TOP-LEFT AI GEOMETRY STATUS / ERROR PILL */}
       {(isCurrentPageUnanalyzed ||
         isCurrentPageAnalyzing ||
         Boolean(currentPageError)) &&
         readingMode !== 'smart_grid' &&
         readingMode !== 'full_page' && (
           <div
-            className={`fixed left-1/2 -translate-x-1/2 z-30 transition-all duration-200 max-w-[92vw] ${
-              hudVisible ? 'top-12 mt-safe' : 'top-2.5 mt-safe'
+            style={
+              !hudVisible
+                ? {
+                    top: 'max(18px, calc(env(safe-area-inset-top, 0px) + 10px))',
+                  }
+                : undefined
+            }
+            className={`fixed left-3 z-30 transition-all duration-200 ${
+              hudVisible ? 'top-12 mt-safe max-w-[92vw]' : 'max-w-[44vw]'
             }`}
           >
             {currentPageError && !isCurrentPageAnalyzing ? (
               <div className="px-3 py-1.5 rounded-xl bg-rose-950/95 border border-rose-500/50 text-rose-100 text-xs flex items-center gap-2 shadow-2xl">
                 <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                <span className="truncate max-w-[200px] sm:max-w-xs">
+                <span className="truncate min-w-0">
                   {currentPageError}
                 </span>
                 <button
@@ -1688,13 +1825,31 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <div className="px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl whitespace-nowrap">
-                <RefreshCw className="w-3 h-3 animate-spin text-amber-400" />
-                <span>{tr.aiSlicingPage(currentPageIndex + 1)}</span>
+              <div className="px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl max-w-full">
+                <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
+                <span className="truncate">
+                  {tr.aiSlicingPage(currentPageIndex + 1)}
+                </span>
               </div>
             )}
           </div>
         )}
+
+      {/* 2a. SUBTLE BOTTOM-RIGHT «NEXT TAP WILL ZOOM CLOSER» HINT PILL */}
+      {nextZoomHintText && !isImmersive && (
+        <div
+          style={{
+            bottom: hudVisible
+              ? '52px'
+              : 'max(18px, env(safe-area-inset-bottom, 0px))',
+            right: '14px',
+            opacity: 0.78,
+          }}
+          className="fixed z-30 pointer-events-none px-2.5 py-1 rounded-full bg-[#0B0B10]/85 border border-amber-400/35 text-amber-200 text-xs font-semibold shadow-lg backdrop-blur-sm"
+        >
+          🔍 {nextZoomHintText}
+        </div>
+      )}
 
       {/* 2b. UNOBTRUSIVE FORCE-SLICE BUTTON ON NON-COVER 1/1 PAGES */}
       {showForceSliceButton && !isImmersive && (
@@ -2445,44 +2600,39 @@ export default function App() {
                 </div>
               </div>
 
-              {/* AI Provider + API Key (Google Gemini / ChatGPT OpenAI) */}
+              {/* AI Provider + API Key (Puter / OpenRouter / Gemini / ChatGPT) */}
               <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span className="text-slate-200 font-semibold text-[11px] whitespace-nowrap">
                       {tr.aiProviderLabel}
                     </span>
-                    <div className="flex items-center p-0.5 rounded-lg bg-[#121218] border border-white/10">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAiProvider('gemini');
-                          setAiProviderState('gemini');
-                          setQueueTick((t) => t + 1);
-                        }}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                          aiProvider === 'gemini'
-                            ? 'bg-amber-400 text-[#09090D]'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {tr.providerGeminiLabel}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAiProvider('openai');
-                          setAiProviderState('openai');
-                          setQueueTick((t) => t + 1);
-                        }}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                          aiProvider === 'openai'
-                            ? 'bg-emerald-400 text-[#09090D]'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {tr.providerOpenAiLabel}
-                      </button>
+                    <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
+                      {(
+                        [
+                          {id: 'puter', label: tr.providerPuterLabel, activeClass: 'bg-sky-400 text-[#09090D]'},
+                          {id: 'openrouter', label: tr.providerOpenRouterLabel, activeClass: 'bg-violet-400 text-[#09090D]'},
+                          {id: 'gemini', label: tr.providerGeminiLabel, activeClass: 'bg-amber-400 text-[#09090D]'},
+                          {id: 'openai', label: tr.providerOpenAiLabel, activeClass: 'bg-emerald-400 text-[#09090D]'},
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setAiProvider(opt.id);
+                            setAiProviderState(opt.id);
+                            setQueueTick((t) => t + 1);
+                          }}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                            aiProvider === opt.id
+                              ? opt.activeClass
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
                   <span
@@ -2494,13 +2644,99 @@ export default function App() {
                   >
                     {hasActiveProviderKey
                       ? tr.directModeBadge
-                      : isStaticHost || aiProvider === 'openai'
+                      : isStaticHost || aiProvider !== 'gemini'
                         ? tr.needApiKeyBadge
                         : tr.serverApiBadge}
                   </span>
                 </div>
 
-                {aiProvider === 'gemini' ? (
+                {aiProvider === 'puter' ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-300">
+                      {tr.puterDescription}
+                    </span>
+                    {puterSignedIn ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await signOutPuter();
+                          setPuterSignedIn(false);
+                        }}
+                        className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 font-semibold text-[11px] shrink-0 cursor-pointer"
+                      >
+                        {tr.puterSignOutBtn}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await signInWithPuter();
+                            setPuterSignedIn(isPuterSignedIn());
+                            setQueueTick((t) => t + 1);
+                          } catch (err: unknown) {
+                            setErrorBanner(
+                              err instanceof Error
+                                ? err.message
+                                : 'Puter sign-in failed'
+                            );
+                          }
+                        }}
+                        className="h-7 px-2.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-[#09090D] font-bold text-[11px] shrink-0 cursor-pointer"
+                      >
+                        {tr.puterSignInBtn}
+                      </button>
+                    )}
+                  </div>
+                ) : aiProvider === 'openrouter' ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => void startOpenRouterOAuth()}
+                        className="h-7 px-2.5 rounded-lg bg-violet-400 hover:bg-violet-300 text-[#09090D] font-bold text-[11px] shrink-0 cursor-pointer"
+                      >
+                        {tr.openRouterConnectBtn}
+                      </button>
+                      <input
+                        type="password"
+                        value={customOpenRouterKeyInput}
+                        onChange={(e) =>
+                          setCustomOpenRouterKeyInput(e.target.value)
+                        }
+                        onKeyDown={(e) => e.stopPropagation()}
+                        placeholder={tr.openRouterKeyPlaceholder}
+                        autoComplete="off"
+                        className="flex-1 min-w-[140px] h-7 px-2 rounded-lg bg-[#121218] border border-white/15 focus:border-violet-400/60 focus:outline-none text-[11px] text-slate-100 placeholder:text-slate-500"
+                      />
+                      <button
+                        onClick={() => {
+                          const trimmed = customOpenRouterKeyInput.trim();
+                          setCustomOpenRouterApiKey(trimmed);
+                          setHasSavedOpenRouterKey(Boolean(trimmed));
+                          setQueueTick((t) => t + 1);
+                        }}
+                        className="h-7 px-2.5 rounded-lg bg-violet-400 hover:bg-violet-300 text-[#09090D] font-bold text-[11px] shrink-0 cursor-pointer"
+                      >
+                        {tr.save}
+                      </button>
+                      {hasSavedOpenRouterKey && (
+                        <button
+                          onClick={() => {
+                            setCustomOpenRouterKeyInput('');
+                            setCustomOpenRouterApiKey('');
+                            setHasSavedOpenRouterKey(false);
+                            setQueueTick((t) => t + 1);
+                          }}
+                          className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 font-semibold text-[11px] shrink-0 cursor-pointer"
+                          title={tr.resetKeyTooltip}
+                        >
+                          {tr.reset}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : aiProvider === 'gemini' ? (
                   <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
                     <input
                       type="password"

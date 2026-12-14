@@ -466,8 +466,8 @@ export function computePanelFocusStops(
     (safeStageH * 0.92) / panelH
   );
 
-  // STRICT trigger: never split normal panels whose whole-panel fit is already >= 78% of idealScale
-  if (fitViewportScale >= idealScale * 0.78) {
+  // STRICT trigger: never split normal panels whose whole-panel fit is already >= 72% of idealScale
+  if (fitViewportScale >= idealScale * 0.72) {
     return [wholeStop];
   }
 
@@ -652,8 +652,17 @@ export function computePanelFocusStops(
     };
   });
 
-  if (clusterStops.length >= 1 && showOversizedPanelOverview) {
-    return [{...wholeStop, isPanelOverview: true}, ...clusterStops];
+  // Discard weak/pointless focus zooms (< 1.28x magnification over whole panel)
+  // so already-readable wide panels stay as 1 clean uncropped panel.
+  const meaningfulStops = clusterStops.filter(
+    (st) => st.scale >= fitViewportScale * 1.28
+  );
+  if (meaningfulStops.length === 0) {
+    return [wholeStop];
   }
-  return clusterStops;
+
+  if (meaningfulStops.length >= 1 && showOversizedPanelOverview) {
+    return [{...wholeStop, isPanelOverview: true}, ...meaningfulStops];
+  }
+  return meaningfulStops;
 }

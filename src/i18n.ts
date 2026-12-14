@@ -96,6 +96,19 @@ export interface Translations {
   apiModalErrorShort: string;
   providerGeminiLabel: string;
   providerOpenAiLabel: string;
+  providerPuterLabel: string;
+  providerOpenRouterLabel: string;
+  puterBadgeEasyFree: string;
+  puterSignInBtn: string;
+  puterSignedInAs: (username: string) => string;
+  puterSignOutBtn: string;
+  puterDescription: string;
+  openRouterConnectBtn: string;
+  openRouterConnectedBadge: string;
+  openRouterDescription: string;
+  openRouterKeyLabel: string;
+  openRouterKeyPlaceholder: string;
+  openRouterOAuthSuccessToast: string;
   openAiModalLabel: string;
   openAiModalPlaceholder: string;
   openAiModalGetKey: string;
@@ -148,6 +161,11 @@ export interface Translations {
   settingsSizeTooltip: string;
   fullscreenEnterTooltip: string;
   fullscreenExitTooltip: string;
+  overviewTag: string;
+  zoomStepTag: (idx: number, total: number) => string;
+  nextZoomTextHint: (totalZooms: number) => string;
+  nextMoreTextHint: (nextIdx: number, totalZooms: number) => string;
+  nextPanelOneHint: string;
   fullscreenEnterAria: string;
   fullscreenExitAria: string;
   iosFullscreenToastPrefix: string;
@@ -295,6 +313,21 @@ const EN: Translations = {
   apiModalErrorShort: 'That key looks too short. Make sure you copied the full key.',
   providerGeminiLabel: 'Google Gemini',
   providerOpenAiLabel: 'ChatGPT (OpenAI)',
+  providerPuterLabel: 'Puter (Free)',
+  providerOpenRouterLabel: 'OpenRouter',
+  puterBadgeEasyFree: 'Easiest · Free · No API Key',
+  puterSignInBtn: 'Sign in with Puter (Free, No API Key)',
+  puterSignedInAs: (username) => `Signed in as ${username}`,
+  puterSignOutBtn: 'Sign out',
+  puterDescription:
+    'No API key needed! Sign in with a free Puter account and start reading immediately.',
+  openRouterConnectBtn: 'Connect OpenRouter (1-Click Login)',
+  openRouterConnectedBadge: 'Connected via OpenRouter',
+  openRouterDescription:
+    '1-click browser OAuth login (no manual key copy-pasting) or paste an sk-or-... key below.',
+  openRouterKeyLabel: 'OpenRouter API key (optional manual fallback)',
+  openRouterKeyPlaceholder: 'sk-or-v1-...',
+  openRouterOAuthSuccessToast: 'OpenRouter connected! Ready to slice comics.',
   openAiModalLabel: 'OpenAI API key',
   openAiModalPlaceholder: 'sk-...',
   openAiModalGetKey: 'Open OpenAI Keys (ChatGPT Account)',
@@ -345,6 +378,13 @@ const EN: Translations = {
   settingsSizePill: 'Settings',
   settingsSizeTooltip: 'Open reading & size settings',
   fullscreenEnterTooltip: 'Fullscreen (F)',
+  overviewTag: 'Overview',
+  zoomStepTag: (idx, total) => `Zoom ${idx}/${total}`,
+  nextZoomTextHint: (totalZooms) =>
+    totalZooms > 1 ? `Next: Zoom text (1/${totalZooms})` : 'Next: Zoom text',
+  nextMoreTextHint: (nextIdx, totalZooms) =>
+    `Next: More text (${nextIdx}/${totalZooms})`,
+  nextPanelOneHint: 'Next: Panel 1',
   fullscreenExitTooltip: 'Exit Fullscreen (F)',
   fullscreenEnterAria: 'Enter fullscreen',
   fullscreenExitAria: 'Exit fullscreen',
@@ -492,6 +532,21 @@ const RU: Translations = {
   apiModalErrorShort: 'Ключ выглядит слишком коротким. Проверьте, что скопировали его целиком.',
   providerGeminiLabel: 'Google Gemini',
   providerOpenAiLabel: 'ChatGPT (OpenAI)',
+  providerPuterLabel: 'Puter (Бесплатно)',
+  providerOpenRouterLabel: 'OpenRouter',
+  puterBadgeEasyFree: 'Проще всего · Бесплатно · Без ключа',
+  puterSignInBtn: 'Войти через Puter (Бесплатно, без API-ключа)',
+  puterSignedInAs: (username) => `Вы вошли как ${username}`,
+  puterSignOutBtn: 'Выйти',
+  puterDescription:
+    'API-ключ не нужен! Войдите через бесплатный аккаунт Puter и сразу начните читать.',
+  openRouterConnectBtn: 'Подключить OpenRouter (Вход в 1 клик)',
+  openRouterConnectedBadge: 'Подключено через OpenRouter',
+  openRouterDescription:
+    'Вход в 1 клик через браузер (без копирования ключей) или вставьте ключ sk-or-... ниже.',
+  openRouterKeyLabel: 'OpenRouter API ключ (опционально вручную)',
+  openRouterKeyPlaceholder: 'sk-or-v1-...',
+  openRouterOAuthSuccessToast: 'OpenRouter подключён! Можно читать комиксы.',
   openAiModalLabel: 'OpenAI API ключ',
   openAiModalPlaceholder: 'sk-...',
   openAiModalGetKey: 'Открыть ключи OpenAI (Аккаунт ChatGPT)',
@@ -542,6 +597,13 @@ const RU: Translations = {
   settingsSizePill: 'Настройки',
   settingsSizeTooltip: 'Открыть настройки чтения и размера',
   fullscreenEnterTooltip: 'На весь экран (F)',
+  overviewTag: 'Обзор',
+  zoomStepTag: (idx, total) => `Зум ${idx}/${total}`,
+  nextZoomTextHint: (totalZooms) =>
+    totalZooms > 1 ? `Далее: крупнее текст (1/${totalZooms})` : 'Далее: крупнее текст',
+  nextMoreTextHint: (nextIdx, totalZooms) =>
+    `Далее: ещё текст (${nextIdx}/${totalZooms})`,
+  nextPanelOneHint: 'Далее: Кадр 1',
   fullscreenExitTooltip: 'Выйти из полного экрана (F)',
   fullscreenEnterAria: 'На весь экран',
   fullscreenExitAria: 'Выйти из полного экрана',
