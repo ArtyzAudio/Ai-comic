@@ -42,3 +42,4 @@ git fetch --tags
 - backup-before-revert-v7-20261215-120936 - Saved right before restoring v7 + icon-only ZoomNextIndicator
 
 - backup-before-dim0-spread-sharp-20261215-124318 - Backup before hiding squares at dim=0 and sharpening 2-page spreads
+- `release-stable-v7-9c0f21e` (`9c0f21e`, 2026-12-15) - Verified working stable version (v7 + icon-only zoom indicator + dim=0 no squares + 3400px spreads)
