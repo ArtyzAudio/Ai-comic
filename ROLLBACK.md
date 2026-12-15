@@ -14,6 +14,7 @@ This file tracks annotated Git backup tags created before major updates so you c
 | `backup-v9-before-carbon-overhaul` | `1473dd2` | 2026-12-15 | Pre-Carbon-High architectural overhaul backup |
 | `backup-v10-91b183d` | `91b183d` | 2026-12-15 | Working v10 backup before Free-Tier 4-page batching & 5-RPM smart pacing |
 | `backup-v11-277fe4c` | `277fe4c` | 2026-12-15 | Working backup before v12 offline local slicer and .comix.json Antigravity import/export |
+| `backup-before-glide-and-crop-fix` | `65e6502` | 2026-12-15 | Backup before fixing Cinema Glide dim flash, pixel-snapper bubble clipping, and 2-page batch accuracy |
 
 ---
 

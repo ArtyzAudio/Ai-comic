@@ -17,7 +17,7 @@ import {
 } from './panelGeometry';
 import {detectPanelsLocally} from './localPanelDetector';
 
-export const CURRENT_ANALYSIS_VERSION = 10;
+export const CURRENT_ANALYSIS_VERSION = 11;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
 export const AI_PROVIDER_STORAGE_KEY = 'comix_ai_provider_v1';
 export const CUSTOM_OPENAI_KEY_STORAGE_KEY = 'comix_openai_api_key';
@@ -26,10 +26,10 @@ export const GEMINI_RATE_PLAN_STORAGE_KEY = 'comix_ai_gemini_rate_plan_v1';
 
 /** Strict 13s spacing (< 5 RPM) so Google Free Tier never trips per-minute rate limits */
 export const FREE_TIER_MIN_INTERVAL_MS = 13_000;
-/** 4 pages per single generateContent call -> 4x-5x Free Tier quota multiplier (80-160 smart pages/day) */
-export const MAX_GEMINI_BATCH_SIZE = 4;
-/** Rolling lookahead window in Free Tier mode (current 4-page batch + next 4-page batch = 8 pages) */
-export const FREE_TIER_ROLLING_WINDOW_PAGES = 8;
+/** 2 pages per Free-Tier generateContent call -> 2x quota multiplier with zero 4-page coordinate drift */
+export const MAX_GEMINI_BATCH_SIZE = 2;
+/** Rolling lookahead window in Free Tier mode (current 2-page batch + next 2 batches = 6 pages) */
+export const FREE_TIER_ROLLING_WINDOW_PAGES = 6;
 
 export type AiProvider = 'local' | 'puter' | 'openrouter' | 'gemini' | 'openai';
 export type AiAccuracyMode = 'balanced' | 'max';
@@ -2035,10 +2035,11 @@ export async function analyzePageBatch(params: {
   const provider = getAiProvider();
   const customGeminiKey = getCustomGeminiApiKey();
 
-  // Single-page path (or non-Gemini providers / local backend fallback)
+  // Single-page path (or non-Gemini / Paid Tier / local backend fallback)
   if (
     batchSlice.length === 1 ||
     provider !== 'gemini' ||
+    getGeminiRatePlan() !== 'free' ||
     (!customGeminiKey && !isStaticHostingEnvironment())
   ) {
     let prevBeat = previousPageContext;

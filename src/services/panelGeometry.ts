@@ -264,7 +264,7 @@ export function snapPanelBoxesToPixelGrid(
       return panel;
     }
 
-    // Never snap inward across any owned text_box!
+    // Never snap inward across ANY owned or straddling text_box!
     const ownedTextBoxes: Box2D[] = [];
     for (const tid of panel.text_ids || []) {
       const tb = textById.get(tid);
@@ -272,10 +272,37 @@ export function snapPanelBoxesToPixelGrid(
     }
     for (const tb of textBoxes) {
       const tbArea = Math.max(1, boxArea(tb.box_2d));
-      if (intersectionArea(panel.box_2d, tb.box_2d) / tbArea >= 0.5) {
+      if (intersectionArea(panel.box_2d, tb.box_2d) / tbArea >= 0.1) {
         ownedTextBoxes.push(tb.box_2d);
       }
     }
+
+    const crossesAnyTextBoxInward = (
+      edge: 'top' | 'bottom' | 'left' | 'right',
+      candNorm: number
+    ): boolean => {
+      for (const tb of textBoxes) {
+        const [ty1, tx1, ty2, tx2] = tb.box_2d;
+        if (edge === 'top' && candNorm > ymin0) {
+          if (tx2 > xmin0 && tx1 < xmax0 && ty2 > ymin0 && ty1 < candNorm) {
+            return true;
+          }
+        } else if (edge === 'bottom' && candNorm < ymax0) {
+          if (tx2 > xmin0 && tx1 < xmax0 && ty1 < ymax0 && ty2 > candNorm) {
+            return true;
+          }
+        } else if (edge === 'left' && candNorm > xmin0) {
+          if (ty2 > ymin0 && ty1 < ymax0 && tx2 > xmin0 && tx1 < candNorm) {
+            return true;
+          }
+        } else if (edge === 'right' && candNorm < xmax0) {
+          if (ty2 > ymin0 && ty1 < ymax0 && tx1 < xmax0 && tx2 > candNorm) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
 
     let maxAllowedTop = ymax0 - 50;
     let maxAllowedLeft = xmax0 - 50;
@@ -304,7 +331,11 @@ export function snapPanelBoxesToPixelGrid(
       const rMax = Math.min(grid.height - 3, r0 + radiusY);
       for (let r = rMin; r <= rMax; r++) {
         const candNorm = Math.round((r / (grid.height - 1)) * 1000);
-        if (candNorm > maxAllowedTop || Math.abs(candNorm - ymin0) > MAX_SNAP_NORM) {
+        if (
+          candNorm > maxAllowedTop ||
+          Math.abs(candNorm - ymin0) > MAX_SNAP_NORM ||
+          crossesAnyTextBoxInward('top', candNorm)
+        ) {
           continue;
         }
         const outside = sampleHorizontalLineStats(grid, r - 1, trimX1, trimX2);
@@ -333,7 +364,8 @@ export function snapPanelBoxesToPixelGrid(
         const candNorm = Math.round((r / (grid.height - 1)) * 1000);
         if (
           candNorm < minAllowedBottom ||
-          Math.abs(candNorm - ymax0) > MAX_SNAP_NORM
+          Math.abs(candNorm - ymax0) > MAX_SNAP_NORM ||
+          crossesAnyTextBoxInward('bottom', candNorm)
         ) {
           continue;
         }
@@ -363,7 +395,8 @@ export function snapPanelBoxesToPixelGrid(
         const candNorm = Math.round((c / (grid.width - 1)) * 1000);
         if (
           candNorm > maxAllowedLeft ||
-          Math.abs(candNorm - xmin0) > MAX_SNAP_NORM
+          Math.abs(candNorm - xmin0) > MAX_SNAP_NORM ||
+          crossesAnyTextBoxInward('left', candNorm)
         ) {
           continue;
         }
@@ -393,7 +426,8 @@ export function snapPanelBoxesToPixelGrid(
         const candNorm = Math.round((c / (grid.width - 1)) * 1000);
         if (
           candNorm < minAllowedRight ||
-          Math.abs(candNorm - xmax0) > MAX_SNAP_NORM
+          Math.abs(candNorm - xmax0) > MAX_SNAP_NORM ||
+          crossesAnyTextBoxInward('right', candNorm)
         ) {
           continue;
         }
@@ -885,15 +919,15 @@ export function resolveTextSafePanels(
       continue;
     }
 
-    // 2b. Explicit AI text_ids link (validated so a background or neighbor doesn't steal a >=75%-enclosed bubble)
+    // 2b. Explicit AI text_ids link (validated so a background or neighbor doesn't steal a >=70%-enclosed bubble)
     const explicitCandidates = workingPanels.filter((wp) =>
       wp.explicitTextIds.has(tb.id)
     );
     if (explicitCandidates.length > 0) {
-      // Check if some non-explicit non-background panel actually encloses >= 75% of this bubble
-      // while the explicit candidate overlaps < 20%
+      // Check if some non-explicit non-background panel actually encloses >= 70% of this bubble
+      // while the explicit candidate overlaps < 25% of its core box
       let dominantGeometricOwner: WorkingPanel | null = null;
-      let dominantRatio = 0.75;
+      let dominantRatio = 0.7;
       for (const wp of workingPanels) {
         if (explicitCandidates.includes(wp)) continue;
         // Skip large establishing backgrounds when checking geometric override
@@ -909,8 +943,8 @@ export function resolveTextSafePanels(
       }
 
       const bestExplicit = explicitCandidates.reduce((best, curr) => {
-        const bestOv = intersectionArea(best.safe_box, tbBox);
-        const currOv = intersectionArea(curr.safe_box, tbBox);
+        const bestOv = intersectionArea(best.raw_box, tbBox);
+        const currOv = intersectionArea(curr.raw_box, tbBox);
         if (currOv > bestOv) return curr;
         if (currOv === bestOv && boxArea(curr.raw_box) < boxArea(best.raw_box)) {
           return curr;
@@ -919,8 +953,8 @@ export function resolveTextSafePanels(
       });
 
       const bestExplicitRatio =
-        intersectionArea(bestExplicit.safe_box, tbBox) / tbArea;
-      if (dominantGeometricOwner && bestExplicitRatio < 0.2) {
+        intersectionArea(bestExplicit.raw_box, tbBox) / tbArea;
+      if (dominantGeometricOwner && bestExplicitRatio < 0.25) {
         ownerOfText.set(tb.id, dominantGeometricOwner);
       } else {
         ownerOfText.set(tb.id, bestExplicit);
@@ -977,6 +1011,50 @@ export function resolveTextSafePanels(
         ownerOfText.set(tb.id, bestGutterOwner);
       }
     }
+  }
+
+  // 2e. Chained / Stacked Speech Bubble Propagation (up to 3 passes)
+  // Assigns stacked bubbles (e.g. "HOLY--" touching top of "LOOK AT HIM!") to the same owning panel
+  for (let pass = 0; pass < 3; pass++) {
+    let addedInPass = false;
+    for (const tb of allTextBoxes) {
+      if (ownerOfText.has(tb.id)) continue;
+      const tbArea = Math.max(1, boxArea(tb.box_2d));
+
+      let bestChainOwner: WorkingPanel | null = null;
+      let bestChainDist = 22.001;
+
+      for (const ownedTb of allTextBoxes) {
+        const candidateOwner = ownerOfText.get(ownedTb.id);
+        if (!candidateOwner) continue;
+        const dist = edgeDistance(tb.box_2d, ownedTb.box_2d);
+        if (dist <= 22 && dist < bestChainDist) {
+          // Ensure tb does NOT lie >= 50% inside a different non-background panel's core box
+          let liesInOtherPanel = false;
+          for (const other of workingPanels) {
+            if (other === candidateOwner) continue;
+            const isEstablishingBg = Array.from(insetPanelSet).some((ins) =>
+              isInsetInside(ins, other)
+            );
+            if (isEstablishingBg) continue;
+            if (intersectionArea(other.raw_box, tb.box_2d) / tbArea >= 0.5) {
+              liesInOtherPanel = true;
+              break;
+            }
+          }
+          if (!liesInOtherPanel) {
+            bestChainDist = dist;
+            bestChainOwner = candidateOwner;
+          }
+        }
+      }
+
+      if (bestChainOwner) {
+        ownerOfText.set(tb.id, bestChainOwner);
+        addedInPass = true;
+      }
+    }
+    if (!addedInPass) break;
   }
 
   // Apply single-owner text attachments and expand each panel's core safe_box around its owned text_boxes
@@ -1117,9 +1195,9 @@ export function resolveTextSafePanels(
       : sortPanelsReadingOrder(allCombined, readingDirection);
   }
 
-  // Step 5: Bulletproof Owned-Bubble Enclosure (+1.8% = 18 units margin) + Safe Anti-Nibble Guard
+  // Step 5: Bulletproof Owned-Bubble Enclosure (+2.0% = 20 units margin) + Safe Anti-Nibble Guard
   const artPad = paddingMode === 'extra' ? 16 : 8;
-  const ownedBubbleMargin = paddingMode === 'extra' ? 26 : 18; // +1.8% generous margin around every owned text_box
+  const ownedBubbleMargin = paddingMode === 'extra' ? 28 : 20; // +2.0% generous margin around every owned text_box
 
   return orderedPanels.map((wp, idx): ResolvedPanel => {
     const enclosedTextBoxes: TextBox[] = [];
@@ -1217,6 +1295,55 @@ export function resolveTextSafePanels(
       // Right side of owned bubble
       if (tbBox[3] < 1000 && paddedBox[3] < tbBox[3] + 4) {
         paddedBox[3] = Math.max(paddedBox[3], clamp(tbBox[3] + 4));
+      }
+    }
+
+    // Adjacent-panel Edge Guard clamp: never expand a panel edge deeper than 18% into
+    // an adjacent non-overlapping panel's core artwork (unless protectedOwnBox itself already extends there).
+    for (const other of workingPanels) {
+      if (other === wp || isInsetInside(wp, other) || isInsetInside(other, wp)) {
+        continue;
+      }
+      const otherArea = Math.max(1, boxArea(other.raw_box));
+      const origOvRatio = intersectionArea(wp.raw_box, other.raw_box) / otherArea;
+      if (origOvRatio >= 0.18) continue;
+
+      const [oy1, ox1, oy2, ox2] = other.raw_box;
+      const otherW = Math.max(1, ox2 - ox1);
+      const otherH = Math.max(1, oy2 - oy1);
+
+      const hOv =
+        Math.min(paddedBox[3], ox2) - Math.max(paddedBox[1], ox1) > 8;
+      const vOv =
+        Math.min(paddedBox[2], oy2) - Math.max(paddedBox[0], oy1) > 8;
+
+      if (hOv && wp.raw_box[2] <= oy1 + 10 && paddedBox[2] > oy1) {
+        const maxBottom = Math.max(
+          protectedOwnBox[2],
+          clamp(oy1 + otherH * 0.18)
+        );
+        paddedBox[2] = Math.min(paddedBox[2], maxBottom);
+      }
+      if (hOv && wp.raw_box[0] >= oy2 - 10 && paddedBox[0] < oy2) {
+        const minTop = Math.min(
+          protectedOwnBox[0],
+          clamp(oy2 - otherH * 0.18)
+        );
+        paddedBox[0] = Math.max(paddedBox[0], minTop);
+      }
+      if (vOv && wp.raw_box[3] <= ox1 + 10 && paddedBox[3] > ox1) {
+        const maxRight = Math.max(
+          protectedOwnBox[3],
+          clamp(ox1 + otherW * 0.18)
+        );
+        paddedBox[3] = Math.min(paddedBox[3], maxRight);
+      }
+      if (vOv && wp.raw_box[1] >= ox2 - 10 && paddedBox[1] < ox2) {
+        const minLeft = Math.min(
+          protectedOwnBox[1],
+          clamp(ox2 - otherW * 0.18)
+        );
+        paddedBox[1] = Math.max(paddedBox[1], minLeft);
       }
     }
 

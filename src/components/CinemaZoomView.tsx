@@ -82,7 +82,19 @@ const ActivePanelHighlight: React.FC<{
   borderColor: string;
   opacity: number;
   transitionMs: number;
-}> = ({src, box, natW, natH, borderColor, opacity, transitionMs}) => {
+  transitionDelayMs?: number;
+  zIndex?: number;
+}> = ({
+  src,
+  box,
+  natW,
+  natH,
+  borderColor,
+  opacity,
+  transitionMs,
+  transitionDelayMs = 0,
+  zIndex = 20,
+}) => {
   const topPct = box[0] / 10;
   const leftPct = box[1] / 10;
   const bottomPct = Math.max(0, 100 - box[2] / 10);
@@ -97,13 +109,14 @@ const ActivePanelHighlight: React.FC<{
     <div
       style={{
         opacity,
+        zIndex,
         transition:
           transitionMs > 0
-            ? `opacity ${transitionMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
+            ? `opacity ${transitionMs}ms cubic-bezier(0.25, 0.85, 0.35, 1) ${transitionDelayMs}ms`
             : 'none',
         willChange: transitionMs > 0 ? 'opacity' : 'auto',
       }}
-      className="absolute inset-0 z-20 pointer-events-none"
+      className="absolute inset-0 pointer-events-none"
     >
       <img
         src={src}
@@ -458,7 +471,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         const deltaDist = Math.hypot(dxScreen, dyScreen) / longSide;
         const scaleRatio = nextCam.scale / Math.max(0.01, prevCam.scale);
 
-        if (deltaDist >= 0.45 || scaleRatio < 0.78 || scaleRatio > 1.28) {
+        if (deltaDist >= 1.15 || scaleRatio < 0.62 || scaleRatio > 1.62) {
           shouldDissolve = true;
         }
       }
@@ -687,7 +700,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
     const fadeDuration = Math.min(320, effectiveDurationMs);
     highlightCleanupTimerRef.current = window.setTimeout(() => {
       setOutgoingHighlight(null);
-    }, fadeDuration + 30);
+    }, fadeDuration * 2 + 30);
 
     return () => {
       cancelAllHighlightTimers();
@@ -877,16 +890,16 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
         ref={stageRef}
         className="w-full h-full flex items-center justify-center overflow-hidden relative"
       >
-        {/* FROZEN OUTGOING SNAPSHOT LAYER (for page changes, Soft Dissolve, & Anti-Dizziness long jumps) */}
+        {/* FROZEN OUTGOING SNAPSHOT LAYER: stays SOLID opacity:1 underneath so total opacity is always 1.000 (ZERO dim flash!) */}
         {outgoingLayer && (
           <div
             key={outgoingLayer.key}
             style={{
-              opacity: crossfadeActive ? 0 : 1,
-              transition: `opacity ${activeFadeMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`,
-              willChange: 'opacity',
+              opacity: 1,
+              transition: 'none',
+              zIndex: 1,
             }}
-            className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0"
+            className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none"
           >
             <div
               style={{
@@ -947,12 +960,13 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
           key={displayedPage.layerKey}
           style={{
             opacity: outgoingLayer ? (crossfadeActive ? 1 : 0) : 1,
+            zIndex: 2,
             transition: outgoingLayer
               ? `opacity ${activeFadeMs}ms cubic-bezier(0.25, 0.85, 0.35, 1)`
               : 'none',
             willChange: outgoingLayer ? 'opacity' : 'auto',
           }}
-          className="absolute inset-0 flex items-center justify-center overflow-hidden z-10"
+          className="absolute inset-0 flex items-center justify-center overflow-hidden"
         >
           <div
             style={{
@@ -1008,7 +1022,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
               className="z-10 pointer-events-none"
             />
 
-            {/* 3. Un-dimmed Active Panel Highlights ON TOP of Static Dark Veil (pure GPU opacity only!) */}
+            {/* 3. Un-dimmed Active Panel Highlights ON TOP of Static Dark Veil (incoming fades 0->1 first, outgoing stays 1 then fades 1->0 -> ZERO dim dip!) */}
             {outgoingHighlight && (
               <ActivePanelHighlight
                 key={`out-${outgoingHighlight.id}`}
@@ -1019,6 +1033,8 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
                 borderColor={effectiveBorderColor}
                 opacity={highlightFadeActive ? 0 : 1}
                 transitionMs={highlightFadeDurationMs}
+                transitionDelayMs={highlightFadeDurationMs}
+                zIndex={20}
               />
             )}
 
@@ -1034,6 +1050,8 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
                   outgoingHighlight ? (highlightFadeActive ? 1 : 0) : 1
                 }
                 transitionMs={outgoingHighlight ? highlightFadeDurationMs : 0}
+                transitionDelayMs={0}
+                zIndex={21}
               />
             )}
           </div>

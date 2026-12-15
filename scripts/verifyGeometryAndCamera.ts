@@ -653,8 +653,8 @@ runTest(
   'Gemini 4 request builder produces strictly valid Gemini 4 payload with no HTTP 400 hazards',
   () => {
     assert(
-      CURRENT_ANALYSIS_VERSION === 10,
-      `Expected CURRENT_ANALYSIS_VERSION === 10, got ${CURRENT_ANALYSIS_VERSION}`
+      CURRENT_ANALYSIS_VERSION === 11,
+      `Expected CURRENT_ANALYSIS_VERSION === 11, got ${CURRENT_ANALYSIS_VERSION}`
     );
     assert(
       GEMINI_BALANCED_MODELS.join(',') ===
@@ -773,8 +773,8 @@ runTest(
   'Gemini 4 multi-page batch builder packs 4 labeled pages into 1 valid request & skips paid Neon on Free Tier',
   () => {
     assert(
-      MAX_GEMINI_BATCH_SIZE === 4 && FREE_TIER_MIN_INTERVAL_MS === 13_000,
-      `Expected batchSize=4 and freeInterval=13000ms, got ${MAX_GEMINI_BATCH_SIZE} / ${FREE_TIER_MIN_INTERVAL_MS}`
+      MAX_GEMINI_BATCH_SIZE === 2 && FREE_TIER_MIN_INTERVAL_MS === 13_000,
+      `Expected batchSize=2 and freeInterval=13000ms, got ${MAX_GEMINI_BATCH_SIZE} / ${FREE_TIER_MIN_INTERVAL_MS}`
     );
     assert(
       resolveGeminiModelChain('max', 'free').join(',') ===
@@ -1125,6 +1125,102 @@ runTest(
     assert(
       blackRes.panels[0].box_2d[1] > blackRes.panels[1].box_2d[1],
       'Expected RTL reading order (top-right before top-left)'
+    );
+  }
+);
+
+// ---------------------------------------------------------------------------
+// v12.1: Chained Stacked Protruding Bubbles & Mis-Linked Bubble Reassignment
+// ---------------------------------------------------------------------------
+runTest(
+  'Stacked chained protruding bubbles ("HOLY--" above "LOOK AT HIM!") are 100% enclosed and never clipped by pixel snapper',
+  () => {
+    // Build a synthetic 200x300 luminance grid with a dark ink top border at y = 180 (norm 600)
+    const width = 200;
+    const height = 300;
+    const data = new Uint8Array(width * height).fill(250);
+    for (let x = 20; x < 180; x++) {
+      for (let y = 180; y < 183; y++) {
+        data[y * width + x] = 10; // dark ink panel frame
+      }
+      for (let y = 183; y < 270; y++) {
+        data[y * width + x] = 180; // panel artwork
+      }
+    }
+    const grid: PageLuminanceGrid = {width, height, luma: data};
+
+    // Panel raw_box starts slightly above the ink line (y = 585), while "LOOK AT HIM!" protrudes
+    // across the top edge (540..630) and "HOLY--" is stacked directly above it (485..538, 0% overlap with panel!)
+    const rawPanels: ComicPanel[] = [
+      {id: 'p1', box_2d: [585, 100, 900, 900], text_ids: ['t_look']},
+    ];
+    const textBoxes: TextBox[] = [
+      {id: 't_holy', box_2d: [485, 250, 538, 430], kind: 'bubble'},
+      {id: 't_look', box_2d: [540, 220, 630, 480], kind: 'bubble'},
+    ];
+
+    const snapped = snapPanelBoxesToPixelGrid(rawPanels, textBoxes, grid);
+    assert(
+      snapped[0].box_2d[0] <= 585,
+      `Pixel snapper must NOT snap inward across protruding bubble (got top=${snapped[0].box_2d[0]})`
+    );
+
+    const resolved = resolveTextSafePanels(
+      {
+        is_splash: false,
+        panels: snapped,
+        text_boxes: textBoxes,
+        analysisVersion: CURRENT_ANALYSIS_VERSION,
+        analyzedAt: Date.now(),
+      },
+      'normal',
+      'ltr'
+    );
+
+    const p1 = resolved[0];
+    assert(
+      p1.text_boxes.some((t) => t.id === 't_holy') &&
+        p1.text_boxes.some((t) => t.id === 't_look'),
+      'Both stacked bubbles ("HOLY--" and "LOOK AT HIM!") must belong to Panel 1'
+    );
+    assert(
+      p1.safe_box[0] <= 485 - 18,
+      `Expected safe_box top <= ${485 - 18} to protect "HOLY--" with generous margin, got ${p1.safe_box[0]}`
+    );
+  }
+);
+
+runTest(
+  'Mis-linked bubble sitting >= 70% inside Panel B is reassigned to Panel B instead of stretching Panel A',
+  () => {
+    const analysis: PageAnalysis = {
+      is_splash: false,
+      panels: [
+        // Panel A (top) erroneously linked t_b in text_ids!
+        {id: 'pA', box_2d: [40, 40, 380, 960], text_ids: ['t_a', 't_b']},
+        // Panel B (middle) actually contains 100% of t_b
+        {id: 'pB', box_2d: [420, 40, 820, 960], text_ids: []},
+      ],
+      text_boxes: [
+        {id: 't_a', box_2d: [60, 80, 150, 320], kind: 'bubble'},
+        {id: 't_b', box_2d: [500, 120, 620, 420], kind: 'bubble'},
+      ],
+      analysisVersion: CURRENT_ANALYSIS_VERSION,
+      analyzedAt: Date.now(),
+    };
+
+    const resolved = resolveTextSafePanels(analysis, 'normal', 'ltr');
+    const pA = resolved.find((p) => p.id === 'pA')!;
+    const pB = resolved.find((p) => p.id === 'pB')!;
+
+    assert(
+      !pA.text_boxes.some((t) => t.id === 't_b') &&
+        pB.text_boxes.some((t) => t.id === 't_b'),
+      't_b (>= 70% inside Panel B) must be reassigned to Panel B'
+    );
+    assert(
+      pA.safe_box[2] < 420,
+      `Panel A must NOT droop down into Panel B (got safe_box bottom=${pA.safe_box[2]})`
     );
   }
 );

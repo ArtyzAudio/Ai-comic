@@ -1315,7 +1315,7 @@ export default function App() {
     const isGeminiFreeTier =
       aiProvider === 'gemini' && geminiRatePlan === 'free';
     const useGeminiBatching =
-      aiProvider === 'gemini' &&
+      isGeminiFreeTier &&
       (Boolean(getCustomGeminiApiKey()) || isStaticHost);
 
     const currentNeedsWork = needsAnalysis(
