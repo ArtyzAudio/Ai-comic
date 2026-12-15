@@ -40,3 +40,5 @@ git fetch --tags
 ```
 - backup-before-revert-to-v7-icons - Saved right before restoring v7 + icon-only ZoomNextIndicator
 - backup-before-revert-v7-20261215-120936 - Saved right before restoring v7 + icon-only ZoomNextIndicator
+
+- backup-before-dim0-spread-sharp-20261215-124318 - Backup before hiding squares at dim=0 and sharpening 2-page spreads

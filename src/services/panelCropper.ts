@@ -194,7 +194,9 @@ export interface GpuPageAsset {
   height: number;
 }
 
-const MAX_GPU_PAGE_WIDTH = 1800;
+const MAX_GPU_PAGE_WIDTH = 2000;
+const MAX_GPU_SPREAD_WIDTH = 3400;
+const MAX_GPU_PAGE_HEIGHT = 2800;
 const MAX_GPU_PAGE_CACHE = 14;
 const gpuPageCache = new Map<string, GpuPageAsset>();
 const gpuPageInFlight = new Map<string, Promise<GpuPageAsset>>();
@@ -241,11 +243,17 @@ export async function getGpuOptimizedPageAsset(
     const natW = img.naturalWidth || img.width || 900;
     const natH = img.naturalHeight || img.height || 1350;
 
+    const isDoubleSpread = natW > natH * 1.05;
+    const effectiveMaxW =
+      maxWidth === MAX_GPU_PAGE_WIDTH && isDoubleSpread
+        ? MAX_GPU_SPREAD_WIDTH
+        : maxWidth;
+
     let asset: GpuPageAsset;
-    if (natW <= maxWidth) {
+    if (natW <= effectiveMaxW && natH <= MAX_GPU_PAGE_HEIGHT) {
       asset = {url: pageDataUrl, width: natW, height: natH};
     } else {
-      const ratio = maxWidth / natW;
+      const ratio = Math.min(effectiveMaxW / natW, MAX_GPU_PAGE_HEIGHT / natH);
       const outW = Math.max(16, Math.round(natW * ratio));
       const outH = Math.max(16, Math.round(natH * ratio));
 
@@ -273,7 +281,7 @@ export async function getGpuOptimizedPageAsset(
               }
             },
             'image/jpeg',
-            0.92
+            0.94
           );
         });
 

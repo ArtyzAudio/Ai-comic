@@ -618,7 +618,10 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
   const transformStr = `scale(${activeScale.toFixed(4)}) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0px)`;
 
   const showSpotlight = Boolean(
-    !camera.isFullPage && activePanel && !peekFullPage
+    !camera.isFullPage &&
+      activePanel &&
+      !peekFullPage &&
+      effectiveDimOpacity > 0.001
   );
   const currentSafeBox =
     showSpotlight && activePanel ? activePanel.safe_box : null;
@@ -916,7 +919,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
                 }}
                 className="block pointer-events-none select-none"
               />
-              {outgoingLayer.spotlightBox && (
+              {outgoingLayer.spotlightBox && effectiveDimOpacity > 0.001 && (
                 <>
                   <div
                     style={{
@@ -1008,7 +1011,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
             />
 
             {/* 3. Un-dimmed Active Panel Highlights ON TOP of Static Dark Veil (pure GPU opacity only!) */}
-            {outgoingHighlight && (
+            {showSpotlight && outgoingHighlight && (
               <ActivePanelHighlight
                 key={`out-${outgoingHighlight.id}`}
                 src={displayedPage.src}
@@ -1021,7 +1024,7 @@ export const CinemaZoomView: React.FC<CinemaZoomViewProps> = ({
               />
             )}
 
-            {incomingHighlight && (
+            {showSpotlight && incomingHighlight && (
               <ActivePanelHighlight
                 key={`in-${incomingHighlight.id}`}
                 src={displayedPage.src}
