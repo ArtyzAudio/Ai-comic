@@ -386,8 +386,8 @@ export default function App() {
     [hasSavedOpenRouterKey, hasSavedOpenAiKey, hasSavedCustomKey, isStaticHost]
   );
 
-  // Smart Full-Issue Background Processing Queue (strictly 1 page at a time, 650ms pacing)
-  const [isQueuePaused, setIsQueuePaused] = useState(false);
+  // Smart Full-Issue Background Processing Queue (OFF/paused by default for .comix.json workflow)
+  const [isQueuePaused, setIsQueuePaused] = useState(true);
   const [analyzingPages, setAnalyzingPages] = useState<number[]>([]);
   const [queueTick, setQueueTick] = useState(0);
 
@@ -648,7 +648,7 @@ export default function App() {
       setActiveFocusIndex(0);
       setHudVisible(true);
       setShowSettingsPopover(false);
-      setIsQueuePaused(false);
+      setIsQueuePaused(true);
       setQueueTick((t) => t + 1);
       if (!isStaticHost) {
         void syncFromPcForMeta(meta, true);
@@ -1323,21 +1323,11 @@ export default function App() {
       currentPageIndex
     );
 
-    if (isQueuePaused && !currentNeedsWork) return;
+    if (isQueuePaused) return;
 
     // Build candidate page list in reading priority order
     const candidateIndices: number[] = [];
-    if (isQueuePaused && currentNeedsWork) {
-      // Even when queue is paused, analyze the current page (or its 4-page Free-Tier batch!)
-      const pausedWindow = useGeminiBatching ? MAX_GEMINI_BATCH_SIZE : 1;
-      for (
-        let idx = currentPageIndex;
-        idx < Math.min(currentPages.length, currentPageIndex + pausedWindow);
-        idx++
-      ) {
-        candidateIndices.push(idx);
-      }
-    } else if (isGeminiFreeTier && !fullComicUnlocked) {
+    if (isGeminiFreeTier && !fullComicUnlocked) {
       // Smart 8-page rolling window (current 4-page batch + next 4-page batch = 8 pages ahead!)
       const windowEnd = Math.min(
         currentPages.length,

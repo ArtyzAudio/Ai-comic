@@ -919,10 +919,19 @@ export function resolveTextSafePanels(
       continue;
     }
 
-    // 2b. Explicit AI text_ids link (validated so a background or neighbor doesn't steal a >=70%-enclosed bubble)
-    const explicitCandidates = workingPanels.filter((wp) =>
+    // 2b. Explicit AI text_ids link (validated so a background or neighbor doesn't steal a >=70%-enclosed bubble,
+    //     and a [0,0,1000,1000] background panel NEVER steals an inset panel's explicit text_ids)
+    const rawExplicitCandidates = workingPanels.filter((wp) =>
       wp.explicitTextIds.has(tb.id)
     );
+    const isBgPanel = (wp: WorkingPanel) =>
+      workingPanels.length > 1 &&
+      (boxArea(wp.raw_box) >= 850_000 ||
+        Array.from(insetPanelSet).some((ins) => isInsetInside(ins, wp)));
+    const nonBgExplicit = rawExplicitCandidates.filter((wp) => !isBgPanel(wp));
+    const explicitCandidates =
+      nonBgExplicit.length > 0 ? nonBgExplicit : rawExplicitCandidates;
+
     if (explicitCandidates.length > 0) {
       // Check if some non-explicit non-background panel actually encloses >= 70% of this bubble
       // while the explicit candidate overlaps < 25% of its core box
@@ -930,11 +939,7 @@ export function resolveTextSafePanels(
       let dominantRatio = 0.7;
       for (const wp of workingPanels) {
         if (explicitCandidates.includes(wp)) continue;
-        // Skip large establishing backgrounds when checking geometric override
-        const isEstablishingBg = Array.from(insetPanelSet).some((ins) =>
-          isInsetInside(ins, wp)
-        );
-        if (isEstablishingBg) continue;
+        if (isBgPanel(wp)) continue;
         const ratio = intersectionArea(wp.raw_box, tbBox) / tbArea;
         if (ratio >= dominantRatio) {
           dominantRatio = ratio;
@@ -954,6 +959,7 @@ export function resolveTextSafePanels(
 
       const bestExplicitRatio =
         intersectionArea(bestExplicit.raw_box, tbBox) / tbArea;
+      // Never override an inset panel's explicit text_id unless another non-bg panel encloses >= 70%
       if (dominantGeometricOwner && bestExplicitRatio < 0.25) {
         ownerOfText.set(tb.id, dominantGeometricOwner);
       } else {
