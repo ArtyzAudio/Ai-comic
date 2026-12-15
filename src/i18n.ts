@@ -242,6 +242,20 @@ export interface Translations {
   languageLabel: string;
   aiStatusTooltip: string;
 
+  // Offline slicer & .comix.json import/export
+  providerLocalLabel: string;
+  providerLocalBadge: string;
+  providerLocalDescription: string;
+  localModeReadyBadge: string;
+  exportComixJson: string;
+  importComixJson: string;
+  syncFromPc: string;
+  comixJsonExportedToast: (count: number) => string;
+  comixJsonImportedToast: (count: number) => string;
+  comixJsonSyncNotFoundToast: string;
+  comixJsonInvalidToast: (msg: string) => string;
+  rescanWithAi: (page: number) => string;
+
   // Errors & status messages
   errOpenFromStorage: string;
   errArchiveOpen: string;
@@ -491,6 +505,23 @@ const EN: Translations = {
   languageLabel: 'Language:',
   aiStatusTooltip: 'Background AI queue status',
 
+  providerLocalLabel: 'Offline (Free · No AI)',
+  providerLocalBadge: 'Instant · Zero Limits',
+  providerLocalDescription:
+    'Instant client-side gutter & border slicer (< 50ms/page). Works 100% offline with zero API keys and zero rate limits. Supports both white & black gutters.',
+  localModeReadyBadge: 'Offline · Zero Limits',
+  exportComixJson: 'Export AI .json',
+  importComixJson: 'Import AI .json',
+  syncFromPc: 'Sync from PC',
+  comixJsonExportedToast: (count) =>
+    `Exported AI analysis for ${count} pages (.comix.json)`,
+  comixJsonImportedToast: (count) =>
+    `Imported AI analysis for ${count} pages!`,
+  comixJsonSyncNotFoundToast:
+    'No matching .comix.json found in local-analyses/ on PC.',
+  comixJsonInvalidToast: (msg) => `Import failed: ${msg}`,
+  rescanWithAi: (page) => `AI Rescan p. ${page}`,
+
   errOpenFromStorage: 'Could not open comic from local storage.',
   errArchiveOpen: 'Could not open archive.',
   errDownloadDemo: 'Could not download demo .CBZ.',
@@ -739,6 +770,23 @@ const RU: Translations = {
   resetKeyTooltip: 'Сбросить ключ',
   languageLabel: 'Язык:',
   aiStatusTooltip: 'Статус фонового анализа всего выпуска',
+
+  providerLocalLabel: 'Офлайн (Без ИИ)',
+  providerLocalBadge: 'Мгновенно · Без лимитов',
+  providerLocalDescription:
+    'Мгновенная локальная нарезка кадров по полям (< 50 мс/стр.). Работает 100% офлайн без API-ключей и лимитов. Поддерживает белые и чёрные поля.',
+  localModeReadyBadge: 'Офлайн · Без лимитов',
+  exportComixJson: 'Экспорт AI .json',
+  importComixJson: 'Импорт AI .json',
+  syncFromPc: 'Синхр. с ПК',
+  comixJsonExportedToast: (count) =>
+    `Экспортирован ИИ-разбор для ${count} стр. (.comix.json)`,
+  comixJsonImportedToast: (count) =>
+    `Импортирован ИИ-разбор для ${count} стр.!`,
+  comixJsonSyncNotFoundToast:
+    'В папке local-analyses/ на ПК не найден .comix.json для этого комикса.',
+  comixJsonInvalidToast: (msg) => `Ошибка импорта: ${msg}`,
+  rescanWithAi: (page) => `ИИ-перескан стр. ${page}`,
 
   errOpenFromStorage: 'Не удалось открыть комикс из локального хранилища.',
   errArchiveOpen: 'Не удалось открыть архив.',

@@ -11,11 +11,14 @@ import type {
 } from './types/comic';
 import {
   buildComicId,
+  buildComixAnalysisExport,
   clearComicAnalyses,
   deleteComic,
   getAllComics,
   getComicMeta,
   getComicPages,
+  parseAndValidateComixJson,
+  saveBatchPageAnalyses,
   saveNewComic,
   savePageAnalysis,
   updateComicDirection,
@@ -36,6 +39,7 @@ import {
   getAiProvider,
   getCustomGeminiApiKey,
   getCustomOpenAiApiKey,
+  getFirstConfiguredRemoteAiProvider,
   getGeminiFreeTierCooldownRemainingMs,
   getGeminiRatePlan,
   getLastPanelStoryBeat,
@@ -98,6 +102,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  FileDown,
+  FileUp,
   Maximize2,
   Minimize2,
   Pause,
@@ -105,6 +111,7 @@ import {
   RefreshCw,
   Scissors,
   Settings,
+  Wifi,
   X,
 } from 'lucide-react';
 
@@ -261,6 +268,17 @@ export default function App() {
     isPuterSignedIn()
   );
   const [oauthToast, setOauthToast] = useState<string | null>(null);
+  const comixJsonInputRef = useRef<HTMLInputElement | null>(null);
+  const comixToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showComixToast = useCallback((message: string) => {
+    setOauthToast(message);
+    if (comixToastTimerRef.current) {
+      clearTimeout(comixToastTimerRef.current);
+    }
+    comixToastTimerRef.current = setTimeout(() => {
+      setOauthToast(null);
+    }, 5000);
+  }, []);
   const [fallbackWarningToast, setFallbackWarningToast] = useState<
     string | null
   >(null);
@@ -312,13 +330,15 @@ export default function App() {
   }, []);
 
   const hasActiveProviderKey =
-    aiProvider === 'puter'
-      ? puterSignedIn
-      : aiProvider === 'openrouter'
-        ? hasSavedOpenRouterKey
-        : aiProvider === 'openai'
-          ? hasSavedOpenAiKey
-          : hasSavedCustomKey;
+    aiProvider === 'local'
+      ? true
+      : aiProvider === 'puter'
+        ? puterSignedIn
+        : aiProvider === 'openrouter'
+          ? hasSavedOpenRouterKey
+          : aiProvider === 'openai'
+            ? hasSavedOpenAiKey
+            : hasSavedCustomKey;
 
   const handleSaveApiKeyFromModal = useCallback(
     (payload: {
@@ -349,7 +369,9 @@ export default function App() {
     (nextProvider: AiProvider) => {
       setAiProvider(nextProvider);
       setAiProviderState(nextProvider);
-      if (nextProvider === 'puter' && !isPuterSignedIn()) {
+      if (nextProvider === 'local') {
+        setQueueTick((t) => t + 1);
+      } else if (nextProvider === 'puter' && !isPuterSignedIn()) {
         setShowApiKeyModal(true);
       } else if (nextProvider === 'openrouter' && !hasSavedOpenRouterKey) {
         setShowApiKeyModal(true);
@@ -467,6 +489,125 @@ export default function App() {
     setComics(list);
   }, []);
 
+  const applyImportedComixJson = useCallback(
+    async (
+      comicId: string,
+      rawText: string,
+      readingDirection: ReadingDirection
+    ): Promise<number> => {
+      const parsed = parseAndValidateComixJson(rawText, readingDirection);
+      const updatedCount = await saveBatchPageAnalyses(comicId, parsed.pages);
+      const effectiveCount = updatedCount > 0 ? updatedCount : parsed.importedCount;
+
+      if (activeComicRef.current?.id === comicId) {
+        setPages((prev) => {
+          const next = prev.map((p) => {
+            const imported = parsed.pages[p.index];
+            if (!imported) return p;
+            return {
+              ...p,
+              analysis: imported,
+              status: 'done' as const,
+              errorMessage: undefined,
+            };
+          });
+          const doneCount = next.filter((p) => Boolean(p.analysis)).length;
+          setActiveComic((c) => (c ? {...c, analyzedCount: doneCount} : null));
+          return next;
+        });
+      }
+
+      await refreshLibraryList();
+      showComixToast(
+        getTranslations(loadSavedLanguage()).comixJsonImportedToast(
+          effectiveCount
+        )
+      );
+      return effectiveCount;
+    },
+    [refreshLibraryList, showComixToast]
+  );
+
+  const syncFromPcForMeta = useCallback(
+    async (meta: ComicMeta, silent: boolean) => {
+      if (isStaticHost) return;
+      const lookupName = meta.fileName || meta.title;
+      try {
+        const res = await fetch(
+          `/api/local-analysis?name=${encodeURIComponent(lookupName)}`
+        );
+        if (!res.ok) {
+          if (!silent) {
+            showComixToast(
+              getTranslations(loadSavedLanguage()).comixJsonSyncNotFoundToast
+            );
+          }
+          return;
+        }
+        const rawText = await res.text();
+        await applyImportedComixJson(meta.id, rawText, meta.readingDirection);
+      } catch (err: unknown) {
+        if (!silent) {
+          const msg = err instanceof Error ? err.message : 'Sync failed';
+          showComixToast(
+            getTranslations(loadSavedLanguage()).comixJsonInvalidToast(msg)
+          );
+        }
+      }
+    },
+    [applyImportedComixJson, isStaticHost, showComixToast]
+  );
+
+  const handleImportComixJsonFile = useCallback(
+    async (comicId: string, file: File) => {
+      try {
+        const rawText = await file.text();
+        const targetMeta =
+          activeComicRef.current?.id === comicId
+            ? activeComicRef.current
+            : comics.find((c) => c.id === comicId);
+        const dir: ReadingDirection = targetMeta?.readingDirection || 'ltr';
+        await applyImportedComixJson(comicId, rawText, dir);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Invalid JSON';
+        showComixToast(
+          getTranslations(loadSavedLanguage()).comixJsonInvalidToast(msg)
+        );
+      }
+    },
+    [applyImportedComixJson, comics, showComixToast]
+  );
+
+  const handleExportComixJson = useCallback(() => {
+    const meta = activeComicRef.current;
+    const currentPages = pagesRef.current;
+    if (!meta || currentPages.length === 0) return;
+
+    const exportPayload = buildComixAnalysisExport({
+      comicName: meta.title || meta.fileName,
+      pageCount: currentPages.length,
+      pages: currentPages,
+    });
+    const exportedCount = Object.keys(exportPayload.pages).length;
+    const jsonBlob = new Blob([JSON.stringify(exportPayload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const safeName = (meta.title || meta.fileName || 'comic')
+      .replace(/\.(cbz|cbr|zip|rar)$/i, '')
+      .replace(/[\\/:*?"<>|]+/g, '_');
+    const url = URL.createObjectURL(jsonBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${safeName}.comix.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showComixToast(
+      getTranslations(loadSavedLanguage()).comixJsonExportedToast(exportedCount)
+    );
+  }, [showComixToast]);
+
   const openComicById = useCallback(
     async (comicId: string) => {
       const meta = await getComicMeta(comicId);
@@ -509,8 +650,11 @@ export default function App() {
       setShowSettingsPopover(false);
       setIsQueuePaused(false);
       setQueueTick((t) => t + 1);
+      if (!isStaticHost) {
+        void syncFromPcForMeta(meta, true);
+      }
     },
-    [clearBackgroundTracking, paddingMode, readingMode, showFullPageFirst]
+    [clearBackgroundTracking, isStaticHost, paddingMode, readingMode, showFullPageFirst, syncFromPcForMeta]
   );
 
   const handleUploadFiles = useCallback(
@@ -618,6 +762,7 @@ export default function App() {
       options?: {
         forceReanalyze?: boolean;
         forceSlice?: boolean;
+        overrideProvider?: AiProvider;
       }
     ) => {
       const forceReanalyze = Boolean(options?.forceReanalyze);
@@ -702,6 +847,7 @@ export default function App() {
           forceSlice: effectiveForceSlice,
           previousPageContext: prevPageSummary,
           rollingContext: currentMeta.rollingContext,
+          overrideProvider: options?.overrideProvider,
         });
 
         // Discard stale in-flight completion if user triggered "Re-analyze Entire Comic"
@@ -1226,7 +1372,9 @@ export default function App() {
     const elapsedSinceLaunch = Date.now() - lastLaunchAtRef.current;
     const targetSpacingMs = isGeminiFreeTier
       ? FREE_TIER_MIN_INTERVAL_MS
-      : BG_LAUNCH_PACING_MS;
+      : aiProvider === 'local'
+        ? 10
+        : BG_LAUNCH_PACING_MS;
     const pacingDelay = includesCurrentPage
       ? rateCooldownMs
       : Math.max(rateCooldownMs, targetSpacingMs - elapsedSinceLaunch);
@@ -1899,6 +2047,7 @@ export default function App() {
           isStaticHost={isStaticHost}
           onOpenApiKeyModal={() => setShowApiKeyModal(true)}
           onSwitchAiProvider={handleSwitchAiProvider}
+          onImportComixJson={handleImportComixJsonFile}
         />
         {showApiKeyModal && (
           <ApiKeyModal
@@ -3106,6 +3255,30 @@ export default function App() {
                     <span>{tr.rescanPage(currentPageIndex + 1)}</span>
                   </button>
 
+                  {aiProvider === 'local' &&
+                    getFirstConfiguredRemoteAiProvider() && (
+                      <button
+                        onClick={() => {
+                          const remote = getFirstConfiguredRemoteAiProvider();
+                          if (!remote) return;
+                          setIsQueuePaused(false);
+                          runPageAnalysis(currentPageIndex, {
+                            forceReanalyze: true,
+                            overrideProvider: remote,
+                          });
+                        }}
+                        disabled={isCurrentPageAnalyzing}
+                        className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-50 border border-sky-400/40 text-sky-300 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 ${
+                            isCurrentPageAnalyzing ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>{tr.rescanWithAi(currentPageIndex + 1)}</span>
+                      </button>
+                    )}
+
                   <button
                     onClick={() => {
                       void handleReanalyzeEntireComic();
@@ -3119,7 +3292,59 @@ export default function App() {
                 </div>
               </div>
 
-              {/* AI Provider + API Key (Puter / OpenRouter / Gemini / ChatGPT) */}
+              {/* Portable .comix.json Export / Import & Live Local Wi-Fi Sync */}
+              <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-200 font-semibold text-[11px] whitespace-nowrap">
+                  .comix.json
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleExportComixJson}
+                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <FileDown className="w-3 h-3 text-amber-400" />
+                    <span>{tr.exportComixJson}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => comixJsonInputRef.current?.click()}
+                    className="px-2 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/40 text-teal-200 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <FileUp className="w-3 h-3 text-teal-300" />
+                    <span>{tr.importComixJson}</span>
+                  </button>
+                  {!isStaticHost && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeComic) {
+                          void syncFromPcForMeta(activeComic, false);
+                        }
+                      }}
+                      className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Wifi className="w-3 h-3 text-sky-300" />
+                      <span>{tr.syncFromPc}</span>
+                    </button>
+                  )}
+                  <input
+                    ref={comixJsonInputRef}
+                    type="file"
+                    accept=".json,application/json,*/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file && activeComic) {
+                        void handleImportComixJsonFile(activeComic.id, file);
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* AI Provider + API Key (Offline / Puter / OpenRouter / Gemini / ChatGPT) */}
               <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -3129,6 +3354,7 @@ export default function App() {
                     <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
                       {(
                         [
+                          {id: 'local', label: tr.providerLocalLabel, activeClass: 'bg-teal-400 text-[#09090D]'},
                           {id: 'puter', label: tr.providerPuterLabel, activeClass: 'bg-sky-400 text-[#09090D]'},
                           {id: 'openrouter', label: tr.providerOpenRouterLabel, activeClass: 'bg-violet-400 text-[#09090D]'},
                           {id: 'gemini', label: tr.providerGeminiLabel, activeClass: 'bg-amber-400 text-[#09090D]'},
@@ -3161,11 +3387,13 @@ export default function App() {
                         : 'bg-white/5 text-slate-400 border border-white/10'
                     }`}
                   >
-                    {hasActiveProviderKey
-                      ? tr.directModeBadge
-                      : isStaticHost || aiProvider !== 'gemini'
-                        ? tr.needApiKeyBadge
-                        : tr.serverApiBadge}
+                    {aiProvider === 'local'
+                      ? tr.localModeReadyBadge
+                      : hasActiveProviderKey
+                        ? tr.directModeBadge
+                        : isStaticHost || aiProvider !== 'gemini'
+                          ? tr.needApiKeyBadge
+                          : tr.serverApiBadge}
                   </span>
                 </div>
 
@@ -3244,7 +3472,11 @@ export default function App() {
                   </div>
                 )}
 
-                {aiProvider === 'puter' ? (
+                {aiProvider === 'local' ? (
+                  <p className="text-[11px] text-teal-200/90 leading-snug">
+                    {tr.providerLocalDescription}
+                  </p>
+                ) : aiProvider === 'puter' ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-300">
                       {tr.puterDescription}
@@ -3417,6 +3649,11 @@ export default function App() {
       )}
 
       {/* 6. ULTRA-SLIM AUTO-HIDING FLOATING BOTTOM HUD */}
+      {oauthToast && (
+        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/45 text-emerald-100 text-xs sm:text-sm font-semibold shadow-2xl pointer-events-none">
+          {oauthToast}
+        </div>
+      )}
       <footer
         className={`fixed bottom-0 left-0 right-0 z-40 pb-safe px-2.5 sm:px-4 py-1 bg-[#0B0B10]/94 border-t border-white/10 transition-transform transition-opacity duration-200 ${
           hudVisible

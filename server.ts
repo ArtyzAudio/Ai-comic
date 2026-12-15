@@ -432,6 +432,85 @@ COMIC GRAMMAR & GEOMETRY RULES (ZERO CONTRADICTIONS):
   }
 });
 
+// Live Local Wi-Fi Sync: serve pre-scanned .comix.json files from local-analyses/
+app.get('/api/local-analysis', (req: Request, res: Response) => {
+  try {
+    const rawName = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+    if (!rawName) {
+      res.status(400).json({error: 'Missing comic name parameter'});
+      return;
+    }
+
+    const localAnalysesDir = path.resolve(__dirname, 'local-analyses');
+    if (!fs.existsSync(localAnalysesDir)) {
+      res.status(404).json({error: 'local-analyses directory not found'});
+      return;
+    }
+
+    const safeBase = path.basename(rawName);
+    const noExtBase = safeBase.replace(/\.(cbz|cbr|zip|rar|comix\.json|json)$/i, '');
+    const candidates = [
+      `${safeBase}.comix.json`,
+      `${noExtBase}.comix.json`,
+      `${safeBase}.json`,
+      `${noExtBase}.json`,
+      safeBase,
+    ];
+
+    let matchedPath: string | null = null;
+    for (const candidate of candidates) {
+      const candidatePath = path.resolve(localAnalysesDir, candidate);
+      if (
+        candidatePath.startsWith(localAnalysesDir + path.sep) &&
+        fs.existsSync(candidatePath) &&
+        fs.statSync(candidatePath).isFile()
+      ) {
+        matchedPath = candidatePath;
+        break;
+      }
+    }
+
+    // Fallback: case-insensitive / normalized stem match in local-analyses/
+    if (!matchedPath) {
+      const normalizeStem = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/\.(cbz|cbr|zip|rar|comix\.json|json)$/i, '')
+          .replace(/[^a-z0-9а-яё]+/gi, '');
+      const targetStem = normalizeStem(noExtBase);
+      if (targetStem) {
+        const entries = fs.readdirSync(localAnalysesDir);
+        const found = entries.find(
+          (entry) =>
+            entry.toLowerCase().endsWith('.json') &&
+            normalizeStem(entry) === targetStem
+        );
+        if (found) {
+          const candidatePath = path.resolve(localAnalysesDir, found);
+          if (
+            candidatePath.startsWith(localAnalysesDir + path.sep) &&
+            fs.statSync(candidatePath).isFile()
+          ) {
+            matchedPath = candidatePath;
+          }
+        }
+      }
+    }
+
+    if (!matchedPath) {
+      res.status(404).json({error: 'No matching local .comix.json analysis found'});
+      return;
+    }
+
+    const rawJson = fs.readFileSync(matchedPath, 'utf-8');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.status(200).send(rawJson);
+  } catch (err: unknown) {
+    console.warn('[ComiX AI Server] /api/local-analysis error:', err);
+    res.status(500).json({error: 'Failed to read local analysis'});
+  }
+});
+
 async function startServer() {
   const distPath = path.resolve(__dirname, 'dist');
   const isProd = process.env.NODE_ENV === 'production';

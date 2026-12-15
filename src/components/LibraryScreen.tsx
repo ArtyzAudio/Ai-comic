@@ -15,6 +15,7 @@ import {
   Eye,
   KeyRound,
   X,
+  FileUp,
 } from 'lucide-react';
 
 interface LibraryScreenProps {
@@ -35,6 +36,7 @@ interface LibraryScreenProps {
   isStaticHost?: boolean;
   onOpenApiKeyModal?: () => void;
   onSwitchAiProvider?: (provider: AiProvider) => void;
+  onImportComixJson?: (comicId: string, file: File) => void;
 }
 
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({
@@ -55,9 +57,12 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   isStaticHost,
   onOpenApiKeyModal,
   onSwitchAiProvider,
+  onImportComixJson,
 }) => {
   const tr = getTranslations(lang);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const jsonImportInputRef = useRef<HTMLInputElement>(null);
+  const importTargetComicIdRef = useRef<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [showIOSModal, setShowIOSModal] = useState(false);
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
@@ -170,6 +175,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                 >
                   {(
                     [
+                      {id: 'local', label: 'Offline', activeClass: 'bg-teal-400 text-[#09090D]'},
                       {id: 'puter', label: 'Puter', activeClass: 'bg-sky-400 text-[#09090D]'},
                       {id: 'openrouter', label: 'OpenRouter', activeClass: 'bg-violet-400 text-[#09090D]'},
                       {id: 'gemini', label: 'Gemini', activeClass: 'bg-amber-400 text-[#09090D]'},
@@ -207,15 +213,17 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               >
                 <KeyRound className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">
-                  {hasApiKey
+                  {hasApiKey || aiProvider === 'local'
                     ? `${
-                        aiProvider === 'puter'
-                          ? 'Puter'
-                          : aiProvider === 'openrouter'
-                            ? 'OpenRouter'
-                            : aiProvider === 'openai'
-                              ? 'ChatGPT'
-                              : 'Gemini'
+                        aiProvider === 'local'
+                          ? 'Offline'
+                          : aiProvider === 'puter'
+                            ? 'Puter'
+                            : aiProvider === 'openrouter'
+                              ? 'OpenRouter'
+                              : aiProvider === 'openai'
+                                ? 'ChatGPT'
+                                : 'Gemini'
                       } ✓`
                     : tr.apiKeyButtonMissing}
                 </span>
@@ -484,6 +492,22 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                             className="h-full bg-amber-400 rounded-full transition-all duration-300"
                           />
                         </div>
+                        {onImportComixJson && (
+                          <div className="pt-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                importTargetComicIdRef.current = comic.id;
+                                jsonImportInputRef.current?.click();
+                              }}
+                              className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-[10px] font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <FileUp className="w-3 h-3 text-teal-400" />
+                              <span>{tr.importComixJson}</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -520,6 +544,20 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
       </main>
 
       {/* iOS Safari Add to Home Screen Guide Modal */}
+      <input
+        ref={jsonImportInputRef}
+        type="file"
+        accept=".json,application/json,*/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const targetId = importTargetComicIdRef.current;
+          e.target.value = '';
+          if (file && targetId && onImportComixJson) {
+            onImportComixJson(targetId, file);
+          }
+        }}
+      />
       {showIOSModal && (
         <div
           onClick={() => setShowIOSModal(false)}

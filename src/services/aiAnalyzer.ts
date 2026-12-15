@@ -15,6 +15,7 @@ import {
   snapPanelBoxesToPixelGrid,
   type PageLuminanceGrid,
 } from './panelGeometry';
+import {detectPanelsLocally} from './localPanelDetector';
 
 export const CURRENT_ANALYSIS_VERSION = 10;
 export const CUSTOM_GEMINI_KEY_STORAGE_KEY = 'comix_ai_custom_gemini_key_v1';
@@ -30,7 +31,7 @@ export const MAX_GEMINI_BATCH_SIZE = 4;
 /** Rolling lookahead window in Free Tier mode (current 4-page batch + next 4-page batch = 8 pages) */
 export const FREE_TIER_ROLLING_WINDOW_PAGES = 8;
 
-export type AiProvider = 'puter' | 'openrouter' | 'gemini' | 'openai';
+export type AiProvider = 'local' | 'puter' | 'openrouter' | 'gemini' | 'openai';
 export type AiAccuracyMode = 'balanced' | 'max';
 export type GeminiRatePlan = 'free' | 'paid';
 export type Gemini4ThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh';
@@ -449,6 +450,7 @@ export function getAiProvider(): AiProvider {
   try {
     const val = window.localStorage.getItem(AI_PROVIDER_STORAGE_KEY);
     if (
+      val === 'local' ||
       val === 'puter' ||
       val === 'openrouter' ||
       val === 'gemini' ||
@@ -494,13 +496,26 @@ export function setCustomOpenAiApiKey(rawKey: string): void {
   }
 }
 
-export function hasAnyConfiguredAiKey(): boolean {
+export function hasAnyRemoteAiProviderConfigured(): boolean {
   return Boolean(
     isPuterSignedIn() ||
       getCustomOpenRouterApiKey() ||
       getCustomGeminiApiKey() ||
       getCustomOpenAiApiKey()
   );
+}
+
+export function getFirstConfiguredRemoteAiProvider(): Exclude<AiProvider, 'local'> | null {
+  if (getCustomGeminiApiKey()) return 'gemini';
+  if (isPuterSignedIn()) return 'puter';
+  if (getCustomOpenRouterApiKey()) return 'openrouter';
+  if (getCustomOpenAiApiKey()) return 'openai';
+  return null;
+}
+
+export function hasAnyConfiguredAiKey(): boolean {
+  if (getAiProvider() === 'local') return true;
+  return hasAnyRemoteAiProviderConfigured();
 }
 
 export function hasAnyAiAuth(): boolean {
@@ -1600,10 +1615,11 @@ async function safeParseBackendJson(
 }
 
 async function requestPageAnalysisFromBackend(
-  payload: PageAnalysisRequestPayload
+  payload: PageAnalysisRequestPayload,
+  overrideProvider?: AiProvider
 ): Promise<Record<string, unknown>> {
   const tr = getTranslations(loadSavedLanguage());
-  const provider = getAiProvider();
+  const provider = overrideProvider ?? getAiProvider();
 
   if (provider === 'puter') {
     if (isPuterSignedIn()) {
@@ -1901,10 +1917,23 @@ export async function analyzeComicPageWithGemini(params: {
   forceSlice?: boolean;
   previousPageContext?: string;
   rollingContext: RollingStoryContext;
+  overrideProvider?: AiProvider;
 }): Promise<{
   analysis: PageAnalysis;
   updatedContext: RollingStoryContext;
 }> {
+  const effectiveProvider = params.overrideProvider ?? getAiProvider();
+  if (effectiveProvider === 'local') {
+    const analysis = await detectPanelsLocally(
+      params.imageBase64,
+      params.readingDirection
+    );
+    return {
+      analysis,
+      updatedContext: params.rollingContext,
+    };
+  }
+
   const tr = getTranslations(loadSavedLanguage());
   const {
     base64DataUrl,
@@ -1915,15 +1944,18 @@ export async function analyzeComicPageWithGemini(params: {
 
   let usedForceSlice = Boolean(params.forceSlice);
 
-  let data = await requestPageAnalysisFromBackend({
-    imageBase64: base64DataUrl,
-    mimeType: compressedMime,
-    pageIndex: params.pageIndex,
-    readingDirection: params.readingDirection,
-    forceSlice: usedForceSlice,
-    isSpread,
-    previousPageContext: params.previousPageContext,
-  });
+  let data = await requestPageAnalysisFromBackend(
+    {
+      imageBase64: base64DataUrl,
+      mimeType: compressedMime,
+      pageIndex: params.pageIndex,
+      readingDirection: params.readingDirection,
+      forceSlice: usedForceSlice,
+      isSpread,
+      previousPageContext: params.previousPageContext,
+    },
+    params.overrideProvider
+  );
 
   const rawPanels = Array.isArray(data.panels) ? data.panels : [];
   const rawTextBoxes = Array.isArray(data.text_boxes) ? data.text_boxes : [];
@@ -1937,15 +1969,18 @@ export async function analyzeComicPageWithGemini(params: {
 
   if (isDoubtfulSinglePanel) {
     try {
-      const retryData = await requestPageAnalysisFromBackend({
-        imageBase64: base64DataUrl,
-        mimeType: compressedMime,
-        pageIndex: params.pageIndex,
-        readingDirection: params.readingDirection,
-        forceSlice: true,
-        isSpread,
-        previousPageContext: params.previousPageContext,
-      });
+      const retryData = await requestPageAnalysisFromBackend(
+        {
+          imageBase64: base64DataUrl,
+          mimeType: compressedMime,
+          pageIndex: params.pageIndex,
+          readingDirection: params.readingDirection,
+          forceSlice: true,
+          isSpread,
+          previousPageContext: params.previousPageContext,
+        },
+        params.overrideProvider
+      );
       const retryPanels = Array.isArray(retryData.panels)
         ? retryData.panels
         : [];

@@ -24,6 +24,12 @@ import {
   computePanelFocusStops,
   computeWholePanelCamera,
 } from '../src/services/cameraEngine';
+import {
+  buildComixAnalysisExport,
+  COMIX_ANALYSIS_FORMAT,
+  parseAndValidateComixJson,
+} from '../src/services/storage';
+import {detectPanelsFromGrayscaleGrid} from '../src/services/localPanelDetector';
 
 let passedTests = 0;
 
@@ -997,5 +1003,130 @@ async function runAsync429Tests(): Promise<void> {
     `\nALL ${passedTests}/${passedTests} VERIFICATION TESTS PASSED 100%!\n`
   );
 }
+
+// ---------------------------------------------------------------------------
+// v12: .comix.json Export/Import Validation & Offline Local Panel Slicer
+// ---------------------------------------------------------------------------
+runTest(
+  '.comix.json export, import validation, and panelGeometry normalization',
+  () => {
+    const sampleExport = buildComixAnalysisExport({
+      comicName: 'Test Issue #1',
+      pageCount: 2,
+      pages: [
+        {
+          index: 0,
+          name: 'p001.jpg',
+          mimeType: 'image/jpeg',
+          dataUrl: 'data:image/jpeg;base64,AAA',
+          analysis: {
+            is_splash: true,
+            panels: [{id: 'p1', box_2d: [0, 0, 1000, 1000], text_ids: []}],
+            text_boxes: [],
+            analyzedByModel: 'antigravity-pro',
+            analyzedAt: 1765756800000,
+          },
+        },
+        {
+          index: 1,
+          name: 'p002.jpg',
+          mimeType: 'image/jpeg',
+          dataUrl: 'data:image/jpeg;base64,BBB',
+          analysis: {
+            is_splash: false,
+            panels: [
+              {id: 'p1', box_2d: [20, 20, 480, 480], text_ids: ['t1']},
+              {id: 'p2', box_2d: [20, 520, 480, 980], text_ids: []},
+            ],
+            text_boxes: [{id: 't1', box_2d: [40, 40, 140, 240], kind: 'bubble'}],
+            analyzedByModel: 'antigravity-pro',
+            analyzedAt: 1765756800000,
+          },
+        },
+      ],
+    });
+
+    assert(
+      sampleExport.format === COMIX_ANALYSIS_FORMAT &&
+        Object.keys(sampleExport.pages).length === 2,
+      'Export payload should contain 2 analyzed pages and no image data'
+    );
+
+    const rawJson = JSON.stringify(sampleExport);
+    assert(
+      !rawJson.includes('data:image'),
+      'Exported .comix.json must NOT embed heavy image dataUrls'
+    );
+
+    const imported = parseAndValidateComixJson(rawJson, 'ltr');
+    assert(
+      imported.importedCount === 2 &&
+        imported.pages[1]?.panels.length === 2 &&
+        imported.pages[1]?.reading_order?.join(',') === 'p1,p2',
+      'Imported .comix.json should validate and preserve reading order'
+    );
+
+    let rejected = false;
+    try {
+      parseAndValidateComixJson('{"format":"wrong-format","pages":{}}', 'ltr');
+    } catch {
+      rejected = true;
+    }
+    assert(rejected, 'Invalid .comix.json format must be rejected');
+  }
+);
+
+runTest(
+  'localPanelDetector detects 2x2 grid on both white gutters and black gutters',
+  () => {
+    const makeSynthetic2x2 = (gutterLuma: number, artLuma: number) => {
+      const width = 200;
+      const height = 300;
+      const data = new Uint8Array(width * height).fill(gutterLuma);
+      const fillRect = (x0: number, y0: number, x1: number, y1: number) => {
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            data[y * width + x] = artLuma;
+          }
+        }
+      };
+      // 4 distinct panels separated by 12px gutters & outer margins
+      fillRect(12, 14, 94, 142);
+      fillRect(106, 14, 188, 142);
+      fillRect(12, 156, 94, 286);
+      fillRect(106, 156, 188, 286);
+      return {width, height, data};
+    };
+
+    const whiteRes = detectPanelsFromGrayscaleGrid(
+      makeSynthetic2x2(252, 40),
+      'ltr'
+    );
+    assert(
+      whiteRes.panels.length === 4 &&
+        !whiteRes.is_splash &&
+        whiteRes.analyzedByModel === 'local-offline-slicer',
+      `Expected 4 panels for white-gutter 2x2 grid, got ${whiteRes.panels.length}`
+    );
+    assert(
+      whiteRes.panels[0].box_2d[1] < whiteRes.panels[1].box_2d[1] &&
+        whiteRes.panels[0].box_2d[0] < whiteRes.panels[2].box_2d[0],
+      'Expected LTR reading order (top-left, top-right, bottom-left, bottom-right)'
+    );
+
+    const blackRes = detectPanelsFromGrayscaleGrid(
+      makeSynthetic2x2(8, 210),
+      'rtl'
+    );
+    assert(
+      blackRes.panels.length === 4 && !blackRes.is_splash,
+      `Expected 4 panels for black-gutter 2x2 grid, got ${blackRes.panels.length}`
+    );
+    assert(
+      blackRes.panels[0].box_2d[1] > blackRes.panels[1].box_2d[1],
+      'Expected RTL reading order (top-right before top-left)'
+    );
+  }
+);
 
 await runAsync429Tests();
