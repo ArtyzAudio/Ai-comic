@@ -12,9 +12,10 @@ import type {
   TextBoxKind,
 } from '../types/comic';
 import {resolveTextSafePanels} from './panelGeometry';
+import {CURRENT_ANALYSIS_VERSION} from './aiAnalyzer';
 
 export const COMIX_ANALYSIS_FORMAT = 'comix-ai-analysis' as const;
-export const COMIX_EXPORT_VERSION = 10;
+export const COMIX_EXPORT_VERSION = CURRENT_ANALYSIS_VERSION;
 
 export interface ComixAnalysisExport {
   format: typeof COMIX_ANALYSIS_FORMAT;
@@ -338,10 +339,9 @@ export function normalizeImportedPageAnalysis(
       obj.analyzedDirection === 'rtl' || obj.analyzedDirection === 'ltr'
         ? obj.analyzedDirection
         : readingDirection,
-    analysisVersion:
-      typeof obj.analysisVersion === 'number' && Number.isFinite(obj.analysisVersion)
-        ? obj.analysisVersion
-        : COMIX_EXPORT_VERSION,
+    // Always stamp with CURRENT_ANALYSIS_VERSION after normalizing through panelGeometry.ts
+    // so v10 .comix.json files work immediately without triggering AI re-analysis
+    analysisVersion: CURRENT_ANALYSIS_VERSION,
     analyzedByModel:
       typeof obj.analyzedByModel === 'string' && obj.analyzedByModel.trim()
         ? obj.analyzedByModel.trim()

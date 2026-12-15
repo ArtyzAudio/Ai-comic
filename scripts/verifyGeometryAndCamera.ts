@@ -1062,8 +1062,24 @@ runTest(
     assert(
       imported.importedCount === 2 &&
         imported.pages[1]?.panels.length === 2 &&
-        imported.pages[1]?.reading_order?.join(',') === 'p1,p2',
-      'Imported .comix.json should validate and preserve reading order'
+        imported.pages[1]?.reading_order?.join(',') === 'p1,p2' &&
+        imported.pages[0]?.analysisVersion === CURRENT_ANALYSIS_VERSION &&
+        imported.pages[1]?.analysisVersion === CURRENT_ANALYSIS_VERSION,
+      'Imported .comix.json should validate, preserve reading order, and stamp CURRENT_ANALYSIS_VERSION'
+    );
+
+    // Also verify legacy v10 .comix.json gets upgraded to CURRENT_ANALYSIS_VERSION on import
+    const legacyV10Json = JSON.stringify({
+      ...sampleExport,
+      version: 10,
+      pages: {
+        0: {...sampleExport.pages[0], analysisVersion: 10},
+      },
+    });
+    const importedLegacy = parseAndValidateComixJson(legacyV10Json, 'ltr');
+    assert(
+      importedLegacy.pages[0]?.analysisVersion === CURRENT_ANALYSIS_VERSION,
+      `Expected legacy v10 .comix.json to be stamped with CURRENT_ANALYSIS_VERSION (${CURRENT_ANALYSIS_VERSION}), got ${importedLegacy.pages[0]?.analysisVersion}`
     );
 
     let rejected = false;
