@@ -2,7 +2,6 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {
   ComicPage,
   PaddingMode,
-  PanelFocusMode,
   ReadingDirection,
   ResolvedPanel,
 } from '../types/comic';
@@ -23,7 +22,7 @@ interface TabletProViewProps {
   page: ComicPage;
   activePanelIndex: number;
   activeFocusIndex: number;
-  panelFocusMode: PanelFocusMode;
+  focusTallPanelText: boolean;
   showOversizedPanelOverview: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
@@ -41,7 +40,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
   page,
   activePanelIndex,
   activeFocusIndex,
-  panelFocusMode,
+  focusTallPanelText,
   showOversizedPanelOverview,
   panelSizeSettings,
   paddingMode,
@@ -176,7 +175,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
         pageNaturalH: pageNaturalSize.h,
         readingScale: panelSizeSettings.readingScale,
         readingDirection,
-        panelFocusMode,
+        focusTallPanelText,
         showOversizedPanelOverview,
       }),
     [
@@ -186,7 +185,7 @@ export const TabletProView: React.FC<TabletProViewProps> = ({
       pageNaturalSize,
       panelSizeSettings.readingScale,
       readingDirection,
-      panelFocusMode,
+      focusTallPanelText,
       showOversizedPanelOverview,
     ]
   );

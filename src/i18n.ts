@@ -114,12 +114,6 @@ export interface Translations {
   openAiModalGetKey: string;
   openAiModalNote: string;
   aiProviderLabel: string;
-  aiAccuracyLabel: string;
-  aiAccuracyBalanced: string;
-  aiAccuracyMax: string;
-  ratePlanLabel: string;
-  ratePlanFree: string;
-  ratePlanPaid: string;
   errOpenAiQuota: string;
 
   // Reading Modes
@@ -154,13 +148,6 @@ export interface Translations {
   reduceMotionHint: string;
   focusTallPanelTextLabel: string;
   focusTallPanelTextHint: string;
-  panelFocusModeTitle: string;
-  panelFocusSmart: string;
-  panelFocusSmartHint: string;
-  panelFocusSimple: string;
-  panelFocusSimpleHint: string;
-  panelFocusClose: string;
-  panelFocusCloseHint: string;
   showOversizedPanelOverviewLabel: string;
   showOversizedPanelOverviewHint: string;
 
@@ -185,7 +172,6 @@ export interface Translations {
   iosFullscreenToastAction: string;
   dismissToast: string;
   aiSlicingPage: (page: number) => string;
-  aiSlicingBatch: (startPage: number, endPage: number) => string;
   forceSliceButton: string;
   forceSliceTooltip: string;
   resetZoom1x: string;
@@ -222,17 +208,7 @@ export interface Translations {
   pause: string;
   resume: string;
   finishMissing: string;
-  finishEntireComic: string;
-  finishEntireComicTooltip: string;
-  freeWindowReadyHint: (ahead: number) => string;
   rescanPage: (page: number) => string;
-  reanalyzeEntireComic: string;
-  reanalyzeEntireComicTooltip: string;
-  analyzedByBadge: (model: string) => string;
-  aiFallbackToast: (warning: string) => string;
-  dailyQuotaBanner: string;
-  switchToPuterFreeBtn: string;
-  errFreeDailyQuotaExhausted: string;
   customApiKeyLabel: string;
   directModeBadge: string;
   needApiKeyBadge: string;
@@ -241,20 +217,6 @@ export interface Translations {
   resetKeyTooltip: string;
   languageLabel: string;
   aiStatusTooltip: string;
-
-  // Offline slicer & .comix.json import/export
-  providerLocalLabel: string;
-  providerLocalBadge: string;
-  providerLocalDescription: string;
-  localModeReadyBadge: string;
-  exportComixJson: string;
-  importComixJson: string;
-  syncFromPc: string;
-  comixJsonExportedToast: (count: number) => string;
-  comixJsonImportedToast: (count: number) => string;
-  comixJsonSyncNotFoundToast: string;
-  comixJsonInvalidToast: (msg: string) => string;
-  rescanWithAi: (page: number) => string;
 
   // Errors & status messages
   errOpenFromStorage: string;
@@ -372,12 +334,6 @@ const EN: Translations = {
   openAiModalNote:
     'Uses your OpenAI API key directly from your browser. (Note: OpenAI does not allow web apps to spend ChatGPT Plus consumer subscriptions directly without an API key.)',
   aiProviderLabel: 'AI Provider:',
-  aiAccuracyLabel: 'AI Model Accuracy:',
-  aiAccuracyBalanced: 'Balanced (Gemini 4 Hydrogen)',
-  aiAccuracyMax: 'Max Smart (Gemini 4 Neon · Paid)',
-  ratePlanLabel: 'API Rate Plan:',
-  ratePlanFree: 'Free Tier (Safe 5 RPM + Batch)',
-  ratePlanPaid: 'Paid Tier (Fast)',
   errOpenAiQuota:
     'OpenAI API credits exhausted or billing not enabled. Check platform.openai.com or switch to Google Gemini.',
 
@@ -407,15 +363,8 @@ const EN: Translations = {
   twoPageSpreadHint: 'Show two pages side by side on wide landscape screens',
   reduceMotionLabel: 'Reduce Motion (Anti-Dizziness)',
   reduceMotionHint: 'Use calm zero-pan cross-dissolve on every transition',
-  focusTallPanelTextLabel: 'Auto-Focus Small Text',
-  focusTallPanelTextHint: 'Smartly frame dialogue clusters inside wide or tall panels',
-  panelFocusModeTitle: 'Panel Focus Mode',
-  panelFocusSmart: 'Smart',
-  panelFocusSmartHint: '1 tap per normal panel · zooms text only on truly oversized/dense panels',
-  panelFocusSimple: 'Simple (1 Tap = 1 Panel)',
-  panelFocusSimpleHint: 'Strictly 1 tap per whole panel everywhere — zero sub-zooms',
-  panelFocusClose: 'Close Text (Small Screens)',
-  panelFocusCloseHint: 'Sensitive text magnification for narrow phone screens & wide strips',
+  focusTallPanelTextLabel: 'Focus Text in Tall Panels',
+  focusTallPanelTextHint: 'Smartly frame dialogue clusters inside oversized full-height panels',
   showOversizedPanelOverviewLabel: 'Show Full Tall Panel First',
   showOversizedPanelOverviewHint: 'Show the entire tall/oversized panel before zooming into text clusters',
 
@@ -443,10 +392,6 @@ const EN: Translations = {
   iosFullscreenToastAction: 'Share → Add to Home Screen',
   dismissToast: 'Dismiss hint',
   aiSlicingPage: (page) => `AI slicing page ${page}...`,
-  aiSlicingBatch: (startPage, endPage) =>
-    startPage === endPage
-      ? `AI slicing page ${startPage}...`
-      : `AI slicing pages ${startPage}–${endPage}...`,
   forceSliceButton: 'Force slice',
   forceSliceTooltip: 'Force split this page into individual panels',
   resetZoom1x: 'Reset 1×',
@@ -482,20 +427,7 @@ const EN: Translations = {
   pause: 'Pause',
   resume: 'Resume',
   finishMissing: 'Finish missing',
-  finishEntireComic: 'Finish entire comic',
-  finishEntireComicTooltip:
-    'Pre-analyze all remaining pages of this issue in 4-page batches',
-  freeWindowReadyHint: (ahead) => `Window ready (${ahead} pp. ahead)`,
   rescanPage: (page) => `Rescan p. ${page}`,
-  reanalyzeEntireComic: 'Re-analyze Entire Comic',
-  reanalyzeEntireComicTooltip: 'Clear cached AI analyses for this comic and re-analyze all pages fresh',
-  analyzedByBadge: (model) => `Analyzed by: ${model}`,
-  aiFallbackToast: (warning) => `AI Model Fallback: ${warning}`,
-  dailyQuotaBanner:
-    'Google Free Tier daily smart-model quota (20 req/day) reached — fell back to Lite. Switch to Puter (Free) or link AI Studio billing for unlimited Gemini 4.',
-  switchToPuterFreeBtn: 'Switch to Puter (Free)',
-  errFreeDailyQuotaExhausted:
-    'Google Free Tier daily quota reached (20 req/day). Switch to Puter (Free) in Settings → More or link AI Studio billing.',
   customApiKeyLabel: 'Gemini API Key:',
   directModeBadge: 'Direct (browser)',
   needApiKeyBadge: 'Key needed',
@@ -504,23 +436,6 @@ const EN: Translations = {
   resetKeyTooltip: 'Clear saved key',
   languageLabel: 'Language:',
   aiStatusTooltip: 'Background AI queue status',
-
-  providerLocalLabel: 'Offline (Free · No AI)',
-  providerLocalBadge: 'Instant · Zero Limits',
-  providerLocalDescription:
-    'Instant client-side gutter & border slicer (< 50ms/page). Works 100% offline with zero API keys and zero rate limits. Supports both white & black gutters.',
-  localModeReadyBadge: 'Offline · Zero Limits',
-  exportComixJson: 'Export AI .json',
-  importComixJson: 'Import AI .json',
-  syncFromPc: 'Sync from PC',
-  comixJsonExportedToast: (count) =>
-    `Exported AI analysis for ${count} pages (.comix.json)`,
-  comixJsonImportedToast: (count) =>
-    `Imported AI analysis for ${count} pages!`,
-  comixJsonSyncNotFoundToast:
-    'No matching .comix.json found in local-analyses/ on PC.',
-  comixJsonInvalidToast: (msg) => `Import failed: ${msg}`,
-  rescanWithAi: (page) => `AI Rescan p. ${page}`,
 
   errOpenFromStorage: 'Could not open comic from local storage.',
   errArchiveOpen: 'Could not open archive.',
@@ -638,12 +553,6 @@ const RU: Translations = {
   openAiModalNote:
     'Работает напрямую из браузера через ваш OpenAI API ключ. (OpenAI не позволяет веб-сайтам тратить лимиты обычной подписки ChatGPT Plus напрямую без API-ключа.)',
   aiProviderLabel: 'ИИ-провайдер:',
-  aiAccuracyLabel: 'Точность ИИ:',
-  aiAccuracyBalanced: 'Баланс (Gemini 4 Hydrogen)',
-  aiAccuracyMax: 'Макс. умный (Gemini 4 Neon · Платный)',
-  ratePlanLabel: 'Тариф Gemini API:',
-  ratePlanFree: 'Бесплатный (5 RPM + пачки 4 стр.)',
-  ratePlanPaid: 'Платный (Быстро)',
   errOpenAiQuota:
     'Закончились лимиты/кредиты OpenAI API или не привязана оплата. Проверьте platform.openai.com или переключитесь на Google Gemini.',
 
@@ -673,15 +582,8 @@ const RU: Translations = {
   twoPageSpreadHint: 'Показывать две страницы рядом на широких экранах',
   reduceMotionLabel: 'Уменьшение движения (Анти-головокружение)',
   reduceMotionHint: 'Спокойный кроссфейд без скольжения камеры на всех переходах',
-  focusTallPanelTextLabel: 'Приближать мелкий текст',
-  focusTallPanelTextHint: 'Умный фокус на кластеры диалогов в широких и высоких кадрах',
-  panelFocusModeTitle: 'Фокус на кадрах',
-  panelFocusSmart: 'Умный',
-  panelFocusSmartHint: '1 клик на обычный кадр · зум текста только на гигантских/плотных кадрах',
-  panelFocusSimple: 'Простой (1 клик = 1 кадр)',
-  panelFocusSimpleHint: 'Строго 1 клик на весь кадр везде — без под-зумов',
-  panelFocusClose: 'Крупный текст (Телефоны)',
-  panelFocusCloseHint: 'Чувствительное приближение текста для узких экранов и полос',
+  focusTallPanelTextLabel: 'Фокус на текст в больших кадрах',
+  focusTallPanelTextHint: 'Умный фокус на кластеры диалогов в высоких полноразмерных кадрах',
   showOversizedPanelOverviewLabel: 'Сначала весь высокий кадр',
   showOversizedPanelOverviewHint: 'Показывать весь высокий кадр целиком перед приближением к диалогам',
 
@@ -709,10 +611,6 @@ const RU: Translations = {
   iosFullscreenToastAction: 'Поделиться → На экран «Домой»',
   dismissToast: 'Закрыть подсказку',
   aiSlicingPage: (page) => `ИИ нарезает кадры стр. ${page}...`,
-  aiSlicingBatch: (startPage, endPage) =>
-    startPage === endPage
-      ? `ИИ нарезает кадры стр. ${startPage}...`
-      : `ИИ нарезает стр. ${startPage}–${endPage}...`,
   forceSliceButton: 'Нарезать принудительно',
   forceSliceTooltip: 'Принудительно разбить страницу на отдельные кадры',
   resetZoom1x: 'Сброс 1×',
@@ -748,20 +646,7 @@ const RU: Translations = {
   pause: 'Пауза',
   resume: 'Продолжить',
   finishMissing: 'Доделать пропущенные',
-  finishEntireComic: 'Обработать весь комикс',
-  finishEntireComicTooltip:
-    'Заранее обработать все оставшиеся страницы выпуска пачками по 4 стр.',
-  freeWindowReadyHint: (ahead) => `Окно готово (+${ahead} стр.)`,
   rescanPage: (page) => `Пересканировать стр. ${page}`,
-  reanalyzeEntireComic: 'Пересканировать весь комикс',
-  reanalyzeEntireComicTooltip: 'Очистить кэш ИИ-нарезки этого выпуска и заново проанализировать все страницы',
-  analyzedByBadge: (model) => `Модель: ${model}`,
-  aiFallbackToast: (warning) => `Запасная модель ИИ: ${warning}`,
-  dailyQuotaBanner:
-    'Дневной лимит бесплатного тарифа Google (20 запр./день) исчерпан — включена Lite-модель. Переключитесь на Puter (Бесплатно) или подключите биллинг в Google AI Studio.',
-  switchToPuterFreeBtn: 'Включить Puter (Бесплатно)',
-  errFreeDailyQuotaExhausted:
-    'Исчерпан дневной лимит бесплатного тарифа Google (20 запр./день). Включите Puter (Бесплатно) в «Настройки → Ещё» или подключите биллинг AI Studio.',
   customApiKeyLabel: 'Gemini API Key:',
   directModeBadge: 'Прямой режим (браузер)',
   needApiKeyBadge: 'Нужен ключ',
@@ -770,23 +655,6 @@ const RU: Translations = {
   resetKeyTooltip: 'Сбросить ключ',
   languageLabel: 'Язык:',
   aiStatusTooltip: 'Статус фонового анализа всего выпуска',
-
-  providerLocalLabel: 'Офлайн (Без ИИ)',
-  providerLocalBadge: 'Мгновенно · Без лимитов',
-  providerLocalDescription:
-    'Мгновенная локальная нарезка кадров по полям (< 50 мс/стр.). Работает 100% офлайн без API-ключей и лимитов. Поддерживает белые и чёрные поля.',
-  localModeReadyBadge: 'Офлайн · Без лимитов',
-  exportComixJson: 'Экспорт AI .json',
-  importComixJson: 'Импорт AI .json',
-  syncFromPc: 'Синхр. с ПК',
-  comixJsonExportedToast: (count) =>
-    `Экспортирован ИИ-разбор для ${count} стр. (.comix.json)`,
-  comixJsonImportedToast: (count) =>
-    `Импортирован ИИ-разбор для ${count} стр.!`,
-  comixJsonSyncNotFoundToast:
-    'В папке local-analyses/ на ПК не найден .comix.json для этого комикса.',
-  comixJsonInvalidToast: (msg) => `Ошибка импорта: ${msg}`,
-  rescanWithAi: (page) => `ИИ-перескан стр. ${page}`,
 
   errOpenFromStorage: 'Не удалось открыть комикс из локального хранилища.',
   errArchiveOpen: 'Не удалось открыть архив.',

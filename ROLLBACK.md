@@ -38,3 +38,4 @@ git reset --hard backup-v5-a5c1388 && git push --force-with-lease origin main
 ```bash
 git fetch --tags
 ```
+- backup-before-revert-to-v7-icons - Saved right before restoring v7 + icon-only ZoomNextIndicator

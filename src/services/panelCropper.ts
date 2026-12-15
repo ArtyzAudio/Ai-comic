@@ -194,10 +194,7 @@ export interface GpuPageAsset {
   height: number;
 }
 
-export const MAX_GPU_PAGE_SINGLE_WIDTH = 2000;
-export const MAX_GPU_PAGE_SPREAD_WIDTH = 3200;
-export const MAX_GPU_PAGE_MAX_HEIGHT = 2800;
-const MAX_GPU_PAGE_WIDTH = MAX_GPU_PAGE_SINGLE_WIDTH;
+const MAX_GPU_PAGE_WIDTH = 1800;
 const MAX_GPU_PAGE_CACHE = 14;
 const gpuPageCache = new Map<string, GpuPageAsset>();
 const gpuPageInFlight = new Map<string, Promise<GpuPageAsset>>();
@@ -244,22 +241,13 @@ export async function getGpuOptimizedPageAsset(
     const natW = img.naturalWidth || img.width || 900;
     const natH = img.naturalHeight || img.height || 1350;
 
-    const isSpread = natW > natH * 1.05;
-    const maxAllowedW =
-      maxWidth === MAX_GPU_PAGE_WIDTH
-        ? isSpread
-          ? MAX_GPU_PAGE_SPREAD_WIDTH
-          : MAX_GPU_PAGE_SINGLE_WIDTH
-        : maxWidth;
-    const maxAllowedH = MAX_GPU_PAGE_MAX_HEIGHT;
-    const scale = Math.min(1, maxAllowedW / natW, maxAllowedH / natH);
-
     let asset: GpuPageAsset;
-    if (scale >= 1) {
+    if (natW <= maxWidth) {
       asset = {url: pageDataUrl, width: natW, height: natH};
     } else {
-      const outW = Math.max(16, Math.round(natW * scale));
-      const outH = Math.max(16, Math.round(natH * scale));
+      const ratio = maxWidth / natW;
+      const outW = Math.max(16, Math.round(natW * ratio));
+      const outH = Math.max(16, Math.round(natH * ratio));
 
       const canvas = document.createElement('canvas');
       canvas.width = outW;
@@ -285,7 +273,7 @@ export async function getGpuOptimizedPageAsset(
               }
             },
             'image/jpeg',
-            0.94
+            0.92
           );
         });
 

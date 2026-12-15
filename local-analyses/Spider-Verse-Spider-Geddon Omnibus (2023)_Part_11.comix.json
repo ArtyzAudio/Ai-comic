@@ -1,0 +1,8479 @@
+{
+  "format": "comix-ai-analysis",
+  "version": 10,
+  "comicName": "Spider-Verse-Spider-Geddon Omnibus (2023)_Part_11",
+  "pageCount": 43,
+  "exportedAt": "2026-12-15T09:53:03.000Z",
+  "pages": {
+    "0": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            836,
+            999
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Peter swings past Otto's mechanical tentacles"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            18,
+            570,
+            424,
+            965
+          ],
+          "text_ids": [
+            "t4",
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Peter mocks Otto while firing web lines"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            428,
+            434,
+            563,
+            999
+          ],
+          "text_ids": [
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Otto rejects Peter's jokes during battle"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            568,
+            434,
+            667,
+            999
+          ],
+          "text_ids": [
+            "t9"
+          ],
+          "story_beat": "Otto tears free and declares war"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            672,
+            434,
+            833,
+            999
+          ],
+          "text_ids": [
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Mayday asks Cosmic Spider-Man to intervene"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            836,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t13",
+            "t14",
+            "t15"
+          ],
+          "story_beat": "Otto blasts Peter who refuses to kill"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            28,
+            52,
+            65,
+            148
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            78,
+            52,
+            125,
+            222
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            82,
+            315,
+            118,
+            415
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            40,
+            592,
+            78,
+            760
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            90,
+            592,
+            132,
+            718
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            350,
+            755,
+            392,
+            835
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            432,
+            438,
+            502,
+            545
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            498,
+            478,
+            558,
+            595
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            595,
+            835,
+            642,
+            932
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            675,
+            438,
+            712,
+            718
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            715,
+            452,
+            762,
+            575
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            788,
+            775,
+            835,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            840,
+            290,
+            882,
+            422
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            852,
+            425,
+            895,
+            515
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            935,
+            868,
+            975,
+            945
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "1": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            25,
+            34,
+            217,
+            965
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Otto insists Peter will become ruthless"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            170,
+            0,
+            385,
+            1000
+          ],
+          "text_ids": [
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Peter realizes Otto fears losing control"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            373,
+            34,
+            875,
+            206
+          ],
+          "text_ids": [
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Peter raises hands to goad Otto"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            373,
+            214,
+            636,
+            965
+          ],
+          "text_ids": [
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Otto hesitates to strike earlier Peter"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            643,
+            214,
+            875,
+            418
+          ],
+          "text_ids": [
+            "t9"
+          ],
+          "story_beat": "Otto falters unable to kill Peter"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            643,
+            425,
+            875,
+            965
+          ],
+          "text_ids": [],
+          "story_beat": "Peter kicks Otto in silhouette"
+        },
+        {
+          "id": "p7",
+          "box_2d": [
+            875,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Peter claims leadership over fallen Otto"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            98,
+            398,
+            145,
+            488
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            142,
+            445,
+            185,
+            545
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            198,
+            34,
+            255,
+            148
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            258,
+            42,
+            312,
+            165
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            395,
+            65,
+            455,
+            178
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            475,
+            85,
+            518,
+            145
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            378,
+            305,
+            418,
+            425
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            418,
+            765,
+            472,
+            875
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            812,
+            265,
+            855,
+            325
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            882,
+            558,
+            932,
+            688
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            902,
+            685,
+            965,
+            785
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            922,
+            845,
+            965,
+            945
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "2": {
+      "is_splash": false,
+      "layout_type": "spread_left_then_right",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            1000,
+            495
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Karn slays Spider-Wolf on Earth-13989"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            825,
+            26,
+            982,
+            315
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Karn begs Solus to end exile"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            18,
+            513,
+            982,
+            578
+          ],
+          "text_ids": [
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Solus orders Weaver to send Karn elsewhere"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            18,
+            586,
+            257,
+            982
+          ],
+          "text_ids": [
+            "t8",
+            "t9",
+            "t10",
+            "t11"
+          ],
+          "story_beat": "Solus questions Morlun on his failures"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            265,
+            586,
+            424,
+            982
+          ],
+          "text_ids": [
+            "t12",
+            "t13",
+            "t14"
+          ],
+          "story_beat": "Morlun denies fear and cites prophecy"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            430,
+            586,
+            982,
+            688
+          ],
+          "text_ids": [
+            "t15"
+          ],
+          "story_beat": "Weaver ominously repeats the prophecy"
+        },
+        {
+          "id": "p7",
+          "box_2d": [
+            430,
+            695,
+            982,
+            882
+          ],
+          "text_ids": [
+            "t16",
+            "t17",
+            "t18",
+            "t19",
+            "t20",
+            "t21"
+          ],
+          "story_beat": "Morlun reports locating three key totems"
+        },
+        {
+          "id": "p8",
+          "box_2d": [
+            430,
+            889,
+            982,
+            982
+          ],
+          "text_ids": [
+            "t22",
+            "t23"
+          ],
+          "story_beat": "Solus vows to crush the Spiders"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            28,
+            128,
+            55,
+            222
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            72,
+            295,
+            118,
+            378
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            118,
+            298,
+            168,
+            385
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            882,
+            255,
+            932,
+            312
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            905,
+            308,
+            965,
+            375
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            522,
+            518,
+            582,
+            575
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            582,
+            515,
+            628,
+            575
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            18,
+            635,
+            68,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            32,
+            748,
+            72,
+            818
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            52,
+            815,
+            108,
+            912
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            158,
+            795,
+            202,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            265,
+            765,
+            325,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            328,
+            845,
+            372,
+            915
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            372,
+            835,
+            422,
+            915
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            862,
+            608,
+            898,
+            668
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            558,
+            775,
+            602,
+            855
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t17",
+          "box_2d": [
+            598,
+            742,
+            648,
+            825
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t18",
+          "box_2d": [
+            648,
+            788,
+            692,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t19",
+          "box_2d": [
+            688,
+            735,
+            732,
+            795
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t20",
+          "box_2d": [
+            728,
+            785,
+            778,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t21",
+          "box_2d": [
+            775,
+            738,
+            818,
+            812
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t22",
+          "box_2d": [
+            512,
+            922,
+            582,
+            982
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t23",
+          "box_2d": [
+            582,
+            925,
+            642,
+            982
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "3": {
+      "is_splash": false,
+      "layout_type": "spread_across_gutter",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            18,
+            17,
+            255,
+            172
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Peter helps Otto up seeking alliance"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            18,
+            178,
+            255,
+            388
+          ],
+          "text_ids": [
+            "t3",
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Peter asks Otto for strategic advice"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            18,
+            395,
+            255,
+            650
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Spiders debate leaving open Safe Zone"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            0,
+            655,
+            425,
+            1000
+          ],
+          "text_ids": [
+            "t9",
+            "t10",
+            "t11"
+          ],
+          "story_beat": "Cosmic Spider-Man insists Safe Zone works"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            235,
+            0,
+            675,
+            1000
+          ],
+          "text_ids": [
+            "t12",
+            "t13"
+          ],
+          "story_beat": "Peter leads Spider army marching forward"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            680,
+            17,
+            982,
+            165
+          ],
+          "text_ids": [
+            "t14",
+            "t15",
+            "t16",
+            "t17",
+            "t18",
+            "t19"
+          ],
+          "story_beat": "Peter tries contacting Kaine and Reilly"
+        },
+        {
+          "id": "p7",
+          "box_2d": [
+            680,
+            172,
+            982,
+            540
+          ],
+          "text_ids": [
+            "t20",
+            "t21",
+            "t22",
+            "t23",
+            "t24"
+          ],
+          "story_beat": "Miguel swings through 2099 with corpse"
+        },
+        {
+          "id": "p8",
+          "box_2d": [
+            680,
+            548,
+            982,
+            658
+          ],
+          "text_ids": [
+            "t25",
+            "t26"
+          ],
+          "story_beat": "Miguel cuts off call citing tunnel"
+        },
+        {
+          "id": "p9",
+          "box_2d": [
+            680,
+            665,
+            982,
+            745
+          ],
+          "text_ids": [
+            "t27",
+            "t28"
+          ],
+          "story_beat": "Peter fumes over Miguel hanging up"
+        },
+        {
+          "id": "p10",
+          "box_2d": [
+            680,
+            752,
+            982,
+            912
+          ],
+          "text_ids": [
+            "t29",
+            "t30",
+            "t31"
+          ],
+          "story_beat": "Spider-UK reports Noir Spider-Man is down"
+        },
+        {
+          "id": "p11",
+          "box_2d": [
+            680,
+            918,
+            982,
+            985
+          ],
+          "text_ids": [
+            "t32"
+          ],
+          "story_beat": "Peter proposes a plan for Silk"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            22,
+            22,
+            65,
+            112
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            202,
+            78,
+            248,
+            152
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            22,
+            185,
+            65,
+            282
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            68,
+            258,
+            128,
+            338
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            198,
+            282,
+            252,
+            360
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            22,
+            398,
+            78,
+            488
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            22,
+            495,
+            78,
+            595
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            185,
+            558,
+            242,
+            635
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            145,
+            695,
+            202,
+            768
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            215,
+            708,
+            258,
+            775
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            258,
+            725,
+            315,
+            808
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            355,
+            305,
+            398,
+            378
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            368,
+            558,
+            412,
+            622
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            688,
+            65,
+            735,
+            160
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            735,
+            78,
+            772,
+            145
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            772,
+            95,
+            802,
+            138
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t17",
+          "box_2d": [
+            878,
+            68,
+            932,
+            152
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t18",
+          "box_2d": [
+            932,
+            42,
+            972,
+            112
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t19",
+          "box_2d": [
+            955,
+            138,
+            982,
+            185
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t20",
+          "box_2d": [
+            708,
+            198,
+            755,
+            260
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t21",
+          "box_2d": [
+            718,
+            265,
+            755,
+            318
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t22",
+          "box_2d": [
+            775,
+            245,
+            828,
+            308
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t23",
+          "box_2d": [
+            715,
+            378,
+            748,
+            438
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t24",
+          "box_2d": [
+            918,
+            385,
+            965,
+            455
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t25",
+          "box_2d": [
+            688,
+            555,
+            745,
+            652
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t26",
+          "box_2d": [
+            745,
+            565,
+            795,
+            652
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t27",
+          "box_2d": [
+            688,
+            672,
+            735,
+            740
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t28",
+          "box_2d": [
+            935,
+            672,
+            978,
+            738
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t29",
+          "box_2d": [
+            688,
+            758,
+            725,
+            818
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t30",
+          "box_2d": [
+            695,
+            818,
+            755,
+            908
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t31",
+          "box_2d": [
+            922,
+            818,
+            975,
+            902
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t32",
+          "box_2d": [
+            868,
+            918,
+            945,
+            982
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "4": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            24,
+            34,
+            308,
+            466
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Peter hands cloaking device to Spider-Man"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            468,
+            385,
+            1000
+          ],
+          "text_ids": [
+            "t3",
+            "t4",
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Peter plans to aid Noir Spider-Man"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            384,
+            34,
+            628,
+            965
+          ],
+          "text_ids": [
+            "t7",
+            "t8",
+            "t9",
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Peter recruits Gwen and Anya for recon"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            635,
+            34,
+            976,
+            396
+          ],
+          "text_ids": [
+            "t13",
+            "t14"
+          ],
+          "story_beat": "Peter apologizes to Gwen for overprotecting"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            628,
+            396,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t15",
+            "t16",
+            "t17",
+            "t18"
+          ],
+          "story_beat": "Peter and Gwen agree to watch each other"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            105,
+            372,
+            145,
+            445
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            155,
+            85,
+            205,
+            205
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            165,
+            515,
+            212,
+            625
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            210,
+            495,
+            260,
+            615
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            260,
+            492,
+            308,
+            608
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            312,
+            548,
+            372,
+            678
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            390,
+            62,
+            445,
+            165
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            448,
+            52,
+            512,
+            165
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            392,
+            388,
+            435,
+            558
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            495,
+            455,
+            555,
+            552
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            558,
+            535,
+            618,
+            645
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            565,
+            745,
+            618,
+            845
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            642,
+            65,
+            705,
+            192
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            705,
+            78,
+            755,
+            182
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            642,
+            655,
+            692,
+            775
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            655,
+            775,
+            708,
+            895
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t17",
+          "box_2d": [
+            715,
+            775,
+            775,
+            895
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t18",
+          "box_2d": [
+            735,
+            692,
+            775,
+            778
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "5": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            25,
+            34,
+            434,
+            512
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Peter assigns Miles and young Peter"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            445,
+            228,
+            1000
+          ],
+          "text_ids": [
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Peter gives them portal-jumpers and cloaks"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            228,
+            338,
+            588,
+            1000
+          ],
+          "text_ids": [
+            "t9",
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Miles jokes about young Peter's age"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            434,
+            0,
+            745,
+            678
+          ],
+          "text_ids": [
+            "t13"
+          ],
+          "story_beat": "Spiders depart through glowing portals"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            588,
+            665,
+            800,
+            1000
+          ],
+          "text_ids": [
+            "t14",
+            "t15"
+          ],
+          "story_beat": "Peter leaves Spider-UK in command"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            745,
+            34,
+            1000,
+            965
+          ],
+          "text_ids": [
+            "t16",
+            "t17",
+            "t18",
+            "t19"
+          ],
+          "story_beat": "Otto challenges Spider-UK for leadership"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            28,
+            118,
+            78,
+            222
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            32,
+            222,
+            82,
+            365
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            55,
+            355,
+            92,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            308,
+            232,
+            345,
+            315
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            345,
+            198,
+            382,
+            305
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            382,
+            202,
+            432,
+            325
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            28,
+            615,
+            78,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            32,
+            815,
+            98,
+            965
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            225,
+            642,
+            282,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            265,
+            785,
+            315,
+            895
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            298,
+            655,
+            365,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            428,
+            645,
+            475,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            495,
+            255,
+            558,
+            368
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            522,
+            565,
+            578,
+            668
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            578,
+            565,
+            622,
+            678
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            755,
+            338,
+            795,
+            445
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t17",
+          "box_2d": [
+            765,
+            452,
+            805,
+            535
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t18",
+          "box_2d": [
+            805,
+            452,
+            830,
+            505
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t19",
+          "box_2d": [
+            830,
+            445,
+            868,
+            535
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "6": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            24,
+            34,
+            217,
+            965
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Miles and Peter arrive on Earth-67"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            224,
+            34,
+            518,
+            965
+          ],
+          "text_ids": [
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Peter notices vintage cars and outfits"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            475,
+            0,
+            845,
+            555
+          ],
+          "text_ids": [
+            "t7"
+          ],
+          "story_beat": "Cartoon hippie Spider-Man cutaway appears"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            520,
+            560,
+            815,
+            965
+          ],
+          "text_ids": [
+            "t8",
+            "t9",
+            "t10"
+          ],
+          "story_beat": "Peter admits having daydream cutaways"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            822,
+            34,
+            976,
+            965
+          ],
+          "text_ids": [
+            "t11",
+            "t12",
+            "t13",
+            "t14"
+          ],
+          "story_beat": "Citizen calls Bugle spotting two Spider-Men"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            42,
+            48,
+            72,
+            165
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            28,
+            412,
+            75,
+            515
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            32,
+            745,
+            88,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            78,
+            845,
+            138,
+            955
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            228,
+            588,
+            268,
+            695
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            468,
+            452,
+            518,
+            608
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            565,
+            365,
+            628,
+            465
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            578,
+            775,
+            615,
+            875
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            688,
+            805,
+            745,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            745,
+            815,
+            795,
+            932
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            815,
+            635,
+            855,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            852,
+            695,
+            882,
+            755
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            848,
+            755,
+            915,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            915,
+            608,
+            968,
+            765
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "7": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            672,
+            388
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Miles and Peter swing toward Daily Bugle"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            24,
+            388,
+            280,
+            965
+          ],
+          "text_ids": [
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Jameson demands Betty summon Peter Parker"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            288,
+            388,
+            670,
+            965
+          ],
+          "text_ids": [
+            "t7",
+            "t8"
+          ],
+          "story_beat": "60s Peter enters Jameson's office"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            678,
+            34,
+            960,
+            965
+          ],
+          "text_ids": [
+            "t9",
+            "t10",
+            "t11"
+          ],
+          "story_beat": "Jameson demands pictures of Spider-Men"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            15,
+            18,
+            75,
+            148
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            72,
+            108,
+            122,
+            232
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            120,
+            42,
+            175,
+            175
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            78,
+            245,
+            175,
+            378
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            52,
+            405,
+            98,
+            565
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            52,
+            785,
+            98,
+            912
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            320,
+            465,
+            365,
+            578
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            335,
+            655,
+            375,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            695,
+            565,
+            735,
+            655
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            695,
+            655,
+            755,
+            808
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            928,
+            715,
+            955,
+            895
+          ],
+          "kind": "caption"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "8": {
+      "is_splash": false,
+      "layout_type": "spread_left_then_right",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            18,
+            0,
+            424,
+            492
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Spiders sense terrible danger on Earth-13"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            432,
+            0,
+            982,
+            245
+          ],
+          "text_ids": [
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Jennix and Morlun invade the Safe Zone"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            432,
+            252,
+            982,
+            365
+          ],
+          "text_ids": [
+            "t9",
+            "t10",
+            "t11"
+          ],
+          "story_beat": "Cosmic Spider-Man spots one more Inheritor"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            432,
+            372,
+            982,
+            483
+          ],
+          "text_ids": [
+            "t12",
+            "t13"
+          ],
+          "story_beat": "Cosmic Spider-Man prepares to fight"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            0,
+            495,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t14",
+            "t15",
+            "t16"
+          ],
+          "story_beat": "Solus arrives and orders feast"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            345,
+            515,
+            922,
+            685
+          ],
+          "text_ids": [],
+          "story_beat": "Solus's boot slams onto the ground"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            28,
+            105,
+            52,
+            185
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            55,
+            132,
+            98,
+            202
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            94,
+            102,
+            135,
+            205
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            145,
+            118,
+            175,
+            182
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            52,
+            392,
+            102,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            105,
+            365,
+            145,
+            442
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            448,
+            22,
+            495,
+            102
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            475,
+            78,
+            522,
+            155
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            445,
+            265,
+            488,
+            355
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            722,
+            258,
+            765,
+            325
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            895,
+            268,
+            938,
+            345
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            442,
+            375,
+            482,
+            435
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            475,
+            405,
+            518,
+            478
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            18,
+            745,
+            78,
+            815
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            42,
+            795,
+            128,
+            875
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            98,
+            855,
+            148,
+            918
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "9": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            250,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Morlun kills Captain Spider in flash"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            255,
+            34,
+            692,
+            255
+          ],
+          "text_ids": [
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Jennix devours Spider-Monkey"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            255,
+            263,
+            692,
+            965
+          ],
+          "text_ids": [
+            "t7",
+            "t8",
+            "t9",
+            "t10"
+          ],
+          "story_beat": "Cosmic Spider-Man unleashes cosmic blast"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            698,
+            0,
+            875,
+            1000
+          ],
+          "text_ids": [],
+          "story_beat": "Massive cosmic energy explosion engulfs Jennix"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            882,
+            34,
+            982,
+            965
+          ],
+          "text_ids": [
+            "t11",
+            "t12",
+            "t13"
+          ],
+          "story_beat": "Dying Jennix mocks Spider-Man's attack"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            18,
+            95,
+            52,
+            165
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            78,
+            392,
+            118,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            28,
+            635,
+            68,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            22,
+            855,
+            68,
+            955
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            538,
+            52,
+            578,
+            125
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            655,
+            72,
+            688,
+            165
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            268,
+            275,
+            305,
+            385
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            305,
+            295,
+            355,
+            385
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            355,
+            282,
+            412,
+            385
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            412,
+            272,
+            478,
+            392
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            890,
+            222,
+            925,
+            385
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            890,
+            688,
+            932,
+            835
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            922,
+            835,
+            968,
+            955
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "10": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            24,
+            34,
+            338,
+            215
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Clone vat bubbles on Earth-802"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            24,
+            222,
+            338,
+            412
+          ],
+          "text_ids": [
+            "t2"
+          ],
+          "story_beat": "Jennix's new clone body forms"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            24,
+            418,
+            338,
+            608
+          ],
+          "text_ids": [
+            "t3"
+          ],
+          "story_beat": "Jennix emerges from cloning chamber"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            24,
+            615,
+            338,
+            965
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Scientists greet reborn Lord Jennix"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            345,
+            0,
+            462,
+            1000
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Scientists offer Jennix food or transport"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            468,
+            0,
+            612,
+            1000
+          ],
+          "text_ids": [
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Jennix returns to research in lab"
+        },
+        {
+          "id": "p7",
+          "box_2d": [
+            618,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t13",
+            "t14",
+            "t15",
+            "t16",
+            "t17",
+            "t18",
+            "t19",
+            "t20"
+          ],
+          "story_beat": "Scarlet Spiders overlook Baxter Building"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            42,
+            48,
+            72,
+            178
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            298,
+            228,
+            332,
+            395
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            55,
+            438,
+            92,
+            595
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            28,
+            622,
+            72,
+            718
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            165,
+            835,
+            228,
+            938
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            355,
+            85,
+            395,
+            165
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            350,
+            315,
+            395,
+            422
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            350,
+            565,
+            395,
+            668
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            350,
+            775,
+            395,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            475,
+            295,
+            522,
+            465
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            475,
+            468,
+            522,
+            645
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            475,
+            650,
+            528,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            625,
+            305,
+            668,
+            445
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            672,
+            305,
+            722,
+            455
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            625,
+            565,
+            668,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            672,
+            578,
+            715,
+            675
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t17",
+          "box_2d": [
+            715,
+            565,
+            765,
+            675
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t18",
+          "box_2d": [
+            755,
+            645,
+            795,
+            755
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t19",
+          "box_2d": [
+            795,
+            655,
+            855,
+            795
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t20",
+          "box_2d": [
+            945,
+            808,
+            978,
+            955
+          ],
+          "kind": "caption"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "11": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            24,
+            34,
+            142,
+            965
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Solus confronts Spiders on Earth-13"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            148,
+            34,
+            658,
+            255
+          ],
+          "text_ids": [
+            "t4"
+          ],
+          "story_beat": "Solus mocks Spiders' humor"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            148,
+            263,
+            658,
+            658
+          ],
+          "text_ids": [
+            "t5"
+          ],
+          "story_beat": "Solus leaps into the air"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            148,
+            665,
+            658,
+            965
+          ],
+          "text_ids": [
+            "t6"
+          ],
+          "story_beat": "Cosmic Spider-Man blasts upward at Solus"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            665,
+            34,
+            838,
+            965
+          ],
+          "text_ids": [
+            "t7"
+          ],
+          "story_beat": "Cosmic beam slams into earth"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            845,
+            34,
+            982,
+            965
+          ],
+          "text_ids": [
+            "t8",
+            "t9",
+            "t10",
+            "t11",
+            "t12",
+            "t13",
+            "t14"
+          ],
+          "story_beat": "Spider-UK warns Peter of Safe Zone fall"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            48,
+            45,
+            78,
+            152
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            42,
+            765,
+            92,
+            895
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            92,
+            795,
+            118,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            215,
+            128,
+            275,
+            222
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            165,
+            375,
+            202,
+            445
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            165,
+            815,
+            212,
+            902
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            685,
+            745,
+            725,
+            805
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            852,
+            425,
+            898,
+            565
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            895,
+            488,
+            945,
+            578
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            855,
+            578,
+            898,
+            685
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            895,
+            645,
+            938,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            845,
+            775,
+            912,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            915,
+            755,
+            955,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            945,
+            855,
+            982,
+            945
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "12": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            315,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Solus resists Cosmic Spider-Man's power"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            322,
+            34,
+            426,
+            965
+          ],
+          "text_ids": [
+            "t5",
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Otto and Spiders watch in shock"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            428,
+            0,
+            628,
+            1000
+          ],
+          "text_ids": [
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Cosmic Spider-Man channels Enigma Force"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            635,
+            34,
+            752,
+            965
+          ],
+          "text_ids": [
+            "t10",
+            "t11"
+          ],
+          "story_beat": "Solus grabs Cosmic Spider-Man by throat"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            759,
+            34,
+            982,
+            965
+          ],
+          "text_ids": [
+            "t12",
+            "t13",
+            "t14"
+          ],
+          "story_beat": "Solus drains pure Enigma life force"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            15,
+            445,
+            48,
+            535
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            15,
+            565,
+            65,
+            695
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            235,
+            82,
+            295,
+            198
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            245,
+            198,
+            305,
+            338
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            355,
+            138,
+            385,
+            212
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            315,
+            222,
+            365,
+            315
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            395,
+            522,
+            425,
+            615
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            445,
+            265,
+            485,
+            355
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            452,
+            625,
+            502,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            655,
+            45,
+            702,
+            195
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            655,
+            195,
+            708,
+            315
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            775,
+            488,
+            822,
+            608
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            775,
+            608,
+            835,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            775,
+            748,
+            835,
+            882
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "13": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            280,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Cosmic Spider-Man dies drained by Solus"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            279,
+            34,
+            588,
+            965
+          ],
+          "text_ids": [
+            "t3",
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Solus declares Safe Zone has fallen"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            595,
+            34,
+            982,
+            333
+          ],
+          "text_ids": [
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Mayday clutches baby Benjy in despair"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            595,
+            341,
+            775,
+            965
+          ],
+          "text_ids": [
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Morlun strikes Mayday to seize Benjy"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            782,
+            341,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Morlun cradles crying baby Benjy"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            42,
+            225,
+            82,
+            312
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            82,
+            265,
+            118,
+            365
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            295,
+            515,
+            335,
+            608
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            308,
+            608,
+            352,
+            722
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            325,
+            725,
+            372,
+            822
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            602,
+            65,
+            668,
+            152
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            765,
+            112,
+            805,
+            168
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            602,
+            472,
+            645,
+            565
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            655,
+            472,
+            682,
+            535
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            855,
+            785,
+            888,
+            855
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            905,
+            705,
+            945,
+            785
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            945,
+            735,
+            982,
+            808
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "14": {
+      "is_splash": true,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Morlun holds baby Benjy declaring victory"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            25,
+            338,
+            225,
+            808
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            422,
+            145,
+            452,
+            212
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            775,
+            815,
+            835,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            835,
+            855,
+            868,
+            945
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "15": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            42,
+            68,
+            480,
+            482
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Scarlet Spiders #1 variant cover"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            42,
+            518,
+            480,
+            932
+          ],
+          "text_ids": [
+            "t2"
+          ],
+          "story_beat": "Amazing Spider-Man #13 variant cover"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            512,
+            68,
+            952,
+            482
+          ],
+          "text_ids": [
+            "t3"
+          ],
+          "story_beat": "Amazing Spider-Man #14 Phil Noto variant"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            512,
+            518,
+            952,
+            932
+          ],
+          "text_ids": [
+            "t4"
+          ],
+          "story_beat": "Amazing Spider-Man #15 Simone Bianchi variant"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            452,
+            130,
+            478,
+            420
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            452,
+            558,
+            478,
+            892
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            924,
+            178,
+            950,
+            372
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            924,
+            608,
+            950,
+            842
+          ],
+          "kind": "caption"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "16": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            38,
+            60,
+            532,
+            938
+          ],
+          "text_ids": [],
+          "story_beat": "Miles and Spider-Man swing over city"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            538,
+            60,
+            968,
+            938
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Spider-Gwen leaps beside Goblin-Peter"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            932,
+            522,
+            962,
+            688
+          ],
+          "kind": "title"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "17": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            232,
+            1000
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Title banner Too Many Spider-Men"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            240,
+            0,
+            638,
+            492
+          ],
+          "text_ids": [
+            "t2"
+          ],
+          "story_beat": "Jameson bellows Parker from Daily Bugle"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            240,
+            502,
+            638,
+            1000
+          ],
+          "text_ids": [
+            "t3",
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Jameson lectures 60s Peter on Spider-Men"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            645,
+            0,
+            1000,
+            492
+          ],
+          "text_ids": [
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Jameson demands proof of Spider-Men gang"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            645,
+            502,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t8",
+            "t9",
+            "t10"
+          ],
+          "story_beat": "Miles and Peter swing searching for 60s Pete"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            58,
+            205,
+            192,
+            795
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            565,
+            42,
+            622,
+            295
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            248,
+            545,
+            338,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            272,
+            785,
+            322,
+            932
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            345,
+            675,
+            385,
+            795
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            652,
+            42,
+            725,
+            205
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            652,
+            205,
+            755,
+            445
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            705,
+            815,
+            775,
+            945
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            825,
+            625,
+            902,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            905,
+            635,
+            938,
+            705
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "18": {
+      "is_splash": true,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "60s Spider-Man catches Miles and Peter mid-swing"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            32,
+            575,
+            65,
+            688
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            725,
+            165,
+            768,
+            295
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            768,
+            82,
+            868,
+            295
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            868,
+            128,
+            945,
+            255
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "19": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            456,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "60s Spider-Man confronts visitors on rooftop"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            464,
+            0,
+            1000,
+            478
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "60s Spider-Man throws web blanket over Peter"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            464,
+            488,
+            740,
+            1000
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Miles explains multiversal menace to 60s Spidey"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            748,
+            488,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t10",
+            "t11"
+          ],
+          "story_beat": "60s Spider-Man immediately accepts multiverse"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            15,
+            215,
+            98,
+            422
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            235,
+            222,
+            305,
+            405
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            335,
+            222,
+            425,
+            368
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            485,
+            88,
+            528,
+            185
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            728,
+            255,
+            768,
+            355
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            485,
+            545,
+            535,
+            615
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            478,
+            615,
+            545,
+            755
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            475,
+            755,
+            532,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            532,
+            815,
+            575,
+            955
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            762,
+            608,
+            795,
+            718
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            795,
+            665,
+            845,
+            795
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "20": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            376,
+            492
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "60s Spider-Man accepts visitors from another world"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            502,
+            376,
+            1000
+          ],
+          "text_ids": [
+            "t4",
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Miles explains Inheritors threat"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            383,
+            0,
+            622,
+            1000
+          ],
+          "text_ids": [
+            "t7",
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Peter questions recruiting goofy 60s Spider-Man"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            629,
+            0,
+            1000,
+            492
+          ],
+          "text_ids": [
+            "t10",
+            "t11"
+          ],
+          "story_beat": "60s Spider-Man insists he must finish job"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            629,
+            502,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t12",
+            "t13",
+            "t14",
+            "t15"
+          ],
+          "story_beat": "60s Spider-Man mentions Dr. Noah Boddy"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            15,
+            195,
+            52,
+            282
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            235,
+            145,
+            312,
+            325
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            312,
+            265,
+            355,
+            395
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            165,
+            705,
+            245,
+            912
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            245,
+            735,
+            322,
+            902
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            322,
+            695,
+            368,
+            825
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            395,
+            422,
+            468,
+            595
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            395,
+            655,
+            432,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            395,
+            825,
+            445,
+            932
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            635,
+            95,
+            695,
+            232
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            638,
+            295,
+            705,
+            455
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            635,
+            565,
+            695,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            695,
+            608,
+            748,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            695,
+            755,
+            748,
+            895
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            775,
+            785,
+            815,
+            945
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "21": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            386,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Electro, Vulture, Goblin, and Scorpion ambush Spiders"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            393,
+            0,
+            616,
+            1000
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Miles and 60s Spider-Man argue over lead"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            623,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8",
+            "t9"
+          ],
+          "story_beat": "60s Spider-Man tricks Electro and Vulture"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            15,
+            368,
+            78,
+            515
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            128,
+            815,
+            192,
+            965
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            225,
+            855,
+            275,
+            965
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            415,
+            455,
+            468,
+            605
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            415,
+            725,
+            468,
+            882
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            635,
+            245,
+            675,
+            435
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            635,
+            488,
+            705,
+            705
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            882,
+            415,
+            945,
+            575
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            945,
+            425,
+            995,
+            525
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "22": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            496,
+            492
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Miles fights Scorpion while invisible gun appears"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            502,
+            496,
+            1000
+          ],
+          "text_ids": [
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Noah Boddy zaps all three Spider-Men"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            504,
+            0,
+            1000,
+            492
+          ],
+          "text_ids": [
+            "t5",
+            "t6",
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Noah Boddy gloats over downed Spider-Men"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            504,
+            502,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t9",
+            "t10"
+          ],
+          "story_beat": "Green Goblin interrupts Boddy's final shot"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            12,
+            32,
+            78,
+            222
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            15,
+            255,
+            68,
+            415
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            165,
+            575,
+            212,
+            695
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            318,
+            825,
+            345,
+            915
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            558,
+            72,
+            635,
+            245
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            685,
+            295,
+            735,
+            425
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            845,
+            72,
+            922,
+            232
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            945,
+            235,
+            978,
+            338
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            522,
+            565,
+            578,
+            718
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            545,
+            795,
+            578,
+            868
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "23": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            342,
+            492
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Green Goblin and Noah Boddy argue"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            502,
+            342,
+            1000
+          ],
+          "text_ids": [
+            "t3",
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Spiders regroup while villains bicker"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            349,
+            0,
+            622,
+            1000
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Peter and 60s Spidey bond over Uncle Ben"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            629,
+            0,
+            1000,
+            492
+          ],
+          "text_ids": [
+            "t9",
+            "t10"
+          ],
+          "story_beat": "Scorpion and Vulture confront floating gun"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            629,
+            502,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t11"
+          ],
+          "story_beat": "Peter webs Green Goblin's ankle"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            15,
+            52,
+            78,
+            212
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            105,
+            52,
+            165,
+            195
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            55,
+            565,
+            108,
+            775
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            112,
+            522,
+            165,
+            675
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            108,
+            815,
+            165,
+            965
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            355,
+            222,
+            418,
+            395
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            358,
+            608,
+            425,
+            815
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            538,
+            622,
+            595,
+            775
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            655,
+            265,
+            705,
+            395
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            895,
+            28,
+            955,
+            168
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            688,
+            545,
+            755,
+            705
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "24": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            496,
+            492
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Peter yanks Green Goblin into Boddy's gun"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            502,
+            496,
+            1000
+          ],
+          "text_ids": [
+            "t3"
+          ],
+          "story_beat": "Boddy zaps Goblin and Scorpion"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            504,
+            0,
+            1000,
+            492
+          ],
+          "text_ids": [
+            "t4"
+          ],
+          "story_beat": "Invisible Miles zaps invisible Noah Boddy"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            504,
+            502,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Both Peters knock out Vulture and Electro"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            52,
+            228,
+            82,
+            305
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            55,
+            315,
+            98,
+            395
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            25,
+            558,
+            72,
+            685
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            532,
+            68,
+            578,
+            175
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            532,
+            608,
+            578,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            528,
+            735,
+            595,
+            895
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "25": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            678,
+            492
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Police find villains webbed in giant net"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            502,
+            340,
+            1000
+          ],
+          "text_ids": [
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "60s Spidey needs to notify Aunt May"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            347,
+            502,
+            678,
+            1000
+          ],
+          "text_ids": [
+            "t5",
+            "t6"
+          ],
+          "story_beat": "60s Peter unmasks to test lookalike plan"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            685,
+            0,
+            1000,
+            492
+          ],
+          "text_ids": [
+            "t7"
+          ],
+          "story_beat": "60s Peter looks shocked seeing young Peter"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            685,
+            502,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t8"
+          ],
+          "story_beat": "60s Peter and young Peter point at each other"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            68,
+            38,
+            152,
+            232
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            22,
+            745,
+            78,
+            905
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            235,
+            545,
+            315,
+            688
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            248,
+            745,
+            322,
+            912
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            395,
+            558,
+            438,
+            668
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            555,
+            695,
+            628,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            715,
+            95,
+            755,
+            222
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            745,
+            688,
+            795,
+            808
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "26": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            326,
+            492
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Young Peter returns from covering for 60s Pete"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            0,
+            502,
+            326,
+            1000
+          ],
+          "text_ids": [
+            "t5"
+          ],
+          "story_beat": "Miles unmasks to show his identity"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            334,
+            0,
+            652,
+            492
+          ],
+          "text_ids": [
+            "t6",
+            "t7"
+          ],
+          "story_beat": "60s Peter is stunned Miles is Black"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            334,
+            502,
+            652,
+            1000
+          ],
+          "text_ids": [
+            "t8",
+            "t9",
+            "t10"
+          ],
+          "story_beat": "60s Peter realizes Miles is a high schooler"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            660,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t11",
+            "t12",
+            "t13"
+          ],
+          "story_beat": "Three Spiders team up to save multiverse"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            25,
+            25,
+            48,
+            98
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            18,
+            175,
+            82,
+            345
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            228,
+            95,
+            305,
+            265
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            272,
+            325,
+            315,
+            435
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            32,
+            588,
+            105,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            355,
+            28,
+            405,
+            138
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            350,
+            265,
+            415,
+            445
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            350,
+            558,
+            395,
+            675
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            358,
+            695,
+            418,
+            855
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            428,
+            932,
+            465,
+            982
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            675,
+            282,
+            718,
+            368
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            672,
+            578,
+            738,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            922,
+            668,
+            978,
+            825
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "27": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            452,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Goblin pursues Spider-Gwen through Earth-21205 sewers"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            460,
+            34,
+            595,
+            965
+          ],
+          "text_ids": [
+            "t6"
+          ],
+          "story_beat": "Goblin tosses pumpkin bomb at Gwen"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            602,
+            34,
+            955,
+            965
+          ],
+          "text_ids": [
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Bomb blasts Gwen; title A Spider in the Dark"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            28,
+            48,
+            55,
+            185
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            48,
+            282,
+            92,
+            405
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            122,
+            355,
+            152,
+            415
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            155,
+            338,
+            192,
+            418
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            192,
+            315,
+            232,
+            432
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            522,
+            65,
+            572,
+            175
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            615,
+            488,
+            662,
+            595
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            845,
+            52,
+            945,
+            282
+          ],
+          "kind": "title"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "28": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            28,
+            38,
+            165,
+            962
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Gwen notes Verna and hounds are enraged"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            175,
+            38,
+            318,
+            962
+          ],
+          "text_ids": [
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Hounds charge through the sewer tunnel"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            328,
+            38,
+            470,
+            962
+          ],
+          "text_ids": [
+            "t5",
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Gwen grabs Goblin's glider"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            480,
+            38,
+            622,
+            962
+          ],
+          "text_ids": [
+            "t8"
+          ],
+          "story_beat": "Gwen drops Goblin's pumpkin bomb"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            633,
+            38,
+            962,
+            492
+          ],
+          "text_ids": [
+            "t9",
+            "t10"
+          ],
+          "story_beat": "Explosion rocks tunnel behind Gwen and Goblin"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            633,
+            505,
+            962,
+            962
+          ],
+          "text_ids": [
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Goblin unmasks demanding to know who Gwen is"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            48,
+            255,
+            78,
+            315
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            78,
+            222,
+            138,
+            325
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            180,
+            48,
+            222,
+            178
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            270,
+            445,
+            312,
+            622
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            335,
+            515,
+            378,
+            595
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            350,
+            608,
+            392,
+            695
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            405,
+            672,
+            432,
+            722
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            505,
+            515,
+            545,
+            598
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            722,
+            68,
+            765,
+            168
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            765,
+            95,
+            818,
+            185
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            815,
+            645,
+            855,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            855,
+            565,
+            932,
+            765
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "29": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            38,
+            38,
+            172,
+            962
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Gwen begins unmasking before Goblin-Peter"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            182,
+            38,
+            328,
+            962
+          ],
+          "text_ids": [
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Gwen reveals her face from Earth-65"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            340,
+            38,
+            482,
+            962
+          ],
+          "text_ids": [
+            "t5"
+          ],
+          "story_beat": "Goblin-Peter gasps recognizing Gwen Stacy"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            494,
+            38,
+            985,
+            342
+          ],
+          "text_ids": [
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Peter flashes back to Gwen falling"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            494,
+            355,
+            985,
+            645
+          ],
+          "text_ids": [
+            "t8"
+          ],
+          "story_beat": "Peter recalls Gwen's neck snapping"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            494,
+            658,
+            999,
+            980
+          ],
+          "text_ids": [
+            "t9"
+          ],
+          "story_beat": "Peter weeps over killing his Gwen"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            65,
+            765,
+            108,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            108,
+            795,
+            142,
+            855
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            205,
+            228,
+            255,
+            338
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            255,
+            42,
+            315,
+            175
+          ],
+          "kind": "title"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            372,
+            338,
+            405,
+            422
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            615,
+            68,
+            655,
+            165
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            715,
+            58,
+            755,
+            138
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            715,
+            455,
+            755,
+            538
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            945,
+            765,
+            985,
+            835
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "30": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            55,
+            58,
+            535,
+            355
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Peter recounts killing Green Goblin"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            55,
+            365,
+            535,
+            648
+          ],
+          "text_ids": [
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Peter recounts losing Gwen and Goblin"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            55,
+            658,
+            545,
+            968
+          ],
+          "text_ids": [
+            "t5"
+          ],
+          "story_beat": "Peter recounts killing Spider-Man identity"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            540,
+            58,
+            738,
+            945
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Gwen empathizes but Peter rejects her"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            752,
+            58,
+            960,
+            945
+          ],
+          "text_ids": [
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Gwen offers Peter a chance at redemption"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            365,
+            222,
+            412,
+            295
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            235,
+            385,
+            282,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            245,
+            468,
+            282,
+            522
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            245,
+            522,
+            282,
+            608
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            215,
+            735,
+            282,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            548,
+            365,
+            582,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            582,
+            345,
+            635,
+            488
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            635,
+            385,
+            668,
+            455
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            665,
+            355,
+            695,
+            412
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            758,
+            418,
+            785,
+            488
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            785,
+            385,
+            838,
+            545
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            838,
+            412,
+            888,
+            525
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "31": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            55,
+            58,
+            192,
+            945
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Gwen offers Peter a path back"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            204,
+            58,
+            342,
+            945
+          ],
+          "text_ids": [
+            "t3",
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Gwen shows portal watch and explains danger"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            354,
+            58,
+            498,
+            945
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Gwen asks Peter for help against Verna"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            508,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [],
+          "story_beat": "Explosion blasts Peter and Gwen apart"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            82,
+            175,
+            145,
+            295
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            115,
+            675,
+            152,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            235,
+            175,
+            285,
+            315
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            242,
+            645,
+            295,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            295,
+            675,
+            338,
+            785
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            358,
+            395,
+            412,
+            515
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            382,
+            515,
+            432,
+            625
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            432,
+            472,
+            485,
+            585
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "32": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            28,
+            38,
+            355,
+            968
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Verna smells blood and orders hounds forward"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            312,
+            34,
+            608,
+            972
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Peter panics seeing Gwen unconscious"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            615,
+            28,
+            978,
+            490
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Peter begs Gwen not to die again"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            615,
+            498,
+            978,
+            972
+          ],
+          "text_ids": [
+            "t9"
+          ],
+          "story_beat": "Gwen wakes up and greets Peter"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            48,
+            635,
+            82,
+            705
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            82,
+            605,
+            118,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            118,
+            615,
+            148,
+            695
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            355,
+            385,
+            385,
+            465
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            508,
+            255,
+            548,
+            345
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            635,
+            108,
+            672,
+            195
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            648,
+            195,
+            678,
+            275
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            715,
+            325,
+            745,
+            412
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            915,
+            585,
+            962,
+            695
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "33": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            28,
+            38,
+            217,
+            962
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Peter picks up his Goblin mask"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            228,
+            38,
+            398,
+            962
+          ],
+          "text_ids": [
+            "t3"
+          ],
+          "story_beat": "Peter vows to be a better man"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            408,
+            38,
+            616,
+            962
+          ],
+          "text_ids": [
+            "t4"
+          ],
+          "story_beat": "Goblin-Peter flies off to draw hounds"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            600,
+            38,
+            764,
+            962
+          ],
+          "text_ids": [
+            "t5"
+          ],
+          "story_beat": "Peter drops pumpkin bomb behind hounds"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            722,
+            38,
+            972,
+            962
+          ],
+          "text_ids": [],
+          "story_beat": "Massive explosion engulfs the tunnel"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            62,
+            515,
+            98,
+            578
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            145,
+            835,
+            178,
+            902
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            248,
+            588,
+            288,
+            685
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            445,
+            435,
+            505,
+            565
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            642,
+            235,
+            705,
+            365
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "34": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            38,
+            38,
+            265,
+            962
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Verna catches Goblin-Peter mid-flight"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            275,
+            38,
+            494,
+            962
+          ],
+          "text_ids": [
+            "t3"
+          ],
+          "story_beat": "Verna slashes Goblin-Peter across chest"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            504,
+            38,
+            682,
+            962
+          ],
+          "text_ids": [
+            "t4"
+          ],
+          "story_beat": "Verna knocks off Peter's Goblin mask"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            692,
+            38,
+            972,
+            434
+          ],
+          "text_ids": [
+            "t5"
+          ],
+          "story_beat": "Verna prepares to feast on Peter"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            692,
+            444,
+            972,
+            962
+          ],
+          "text_ids": [],
+          "story_beat": "Verna hears a pumpkin bomb click"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            58,
+            145,
+            102,
+            275
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            175,
+            545,
+            202,
+            608
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            315,
+            622,
+            365,
+            765
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            565,
+            645,
+            605,
+            745
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            702,
+            55,
+            748,
+            205
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "35": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            28,
+            38,
+            265,
+            962
+          ],
+          "text_ids": [],
+          "story_beat": "Pumpkin bomb detonates in huge blast"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            262,
+            38,
+            500,
+            962
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Gwen cries out finding mortally wounded Peter"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            510,
+            38,
+            972,
+            492
+          ],
+          "text_ids": [
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Gwen holds dying Peter in her arms"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            510,
+            505,
+            972,
+            962
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Gwen grieves as Peter touches her cheek"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            295,
+            485,
+            332,
+            575
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            635,
+            122,
+            675,
+            198
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            675,
+            278,
+            708,
+            345
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            558,
+            775,
+            588,
+            845
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            615,
+            655,
+            665,
+            755
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "36": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            38,
+            52,
+            332,
+            462
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Peter smiles saying Gwen saved him"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            38,
+            472,
+            332,
+            948
+          ],
+          "text_ids": [],
+          "story_beat": "Verna approaches grieving Gwen"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            342,
+            52,
+            645,
+            492
+          ],
+          "text_ids": [
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Gwen vows to defeat Verna"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            342,
+            502,
+            645,
+            948
+          ],
+          "text_ids": [
+            "t4"
+          ],
+          "story_beat": "Gwen teleports away using portal watch"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            655,
+            52,
+            788,
+            948
+          ],
+          "text_ids": [
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Verna laments losing a meal"
+        },
+        {
+          "id": "p6",
+          "box_2d": [
+            798,
+            52,
+            955,
+            948
+          ],
+          "text_ids": [
+            "t7"
+          ],
+          "story_beat": "Close-up of fallen Peter's peaceful face"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            282,
+            412,
+            318,
+            455
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            555,
+            155,
+            595,
+            212
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            595,
+            145,
+            632,
+            218
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            545,
+            765,
+            582,
+            845
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            672,
+            745,
+            718,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            718,
+            775,
+            762,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            875,
+            128,
+            918,
+            255
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "37": {
+      "is_splash": true,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t1"
+          ],
+          "story_beat": "Spider-Woman #1 cover with Jessica and Silk"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            924,
+            228,
+            942,
+            368
+          ],
+          "kind": "title"
+        }
+      ],
+      "reading_order": [
+        "p1"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "38": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            818,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5",
+            "t6",
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Jessica and Silk ride lizard mounts in Loomworld"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            825,
+            34,
+            1000,
+            1000
+          ],
+          "text_ids": [
+            "t9",
+            "t10",
+            "t11"
+          ],
+          "story_beat": "Jessica reflects on her harsher past"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            28,
+            558,
+            78,
+            668
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            78,
+            558,
+            102,
+            608
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            88,
+            615,
+            125,
+            715
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            112,
+            695,
+            195,
+            845
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            185,
+            765,
+            232,
+            875
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            228,
+            725,
+            272,
+            825
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            695,
+            65,
+            735,
+            175
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            735,
+            185,
+            835,
+            355
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            845,
+            245,
+            878,
+            338
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            855,
+            512,
+            912,
+            622
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            935,
+            595,
+            972,
+            668
+          ],
+          "kind": "caption"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "39": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            38,
+            34,
+            315,
+            965
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5",
+            "t6"
+          ],
+          "story_beat": "Silk and Noir Spider-Man admire scenery"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            322,
+            34,
+            496,
+            965
+          ],
+          "text_ids": [
+            "t7",
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Silk complains about Jessica being a stick-in-the-mud"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            504,
+            34,
+            682,
+            965
+          ],
+          "text_ids": [
+            "t10",
+            "t11",
+            "t12",
+            "t13"
+          ],
+          "story_beat": "Jessica sarcastically jokes about vacationing there"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            690,
+            34,
+            928,
+            965
+          ],
+          "text_ids": [
+            "t14",
+            "t15",
+            "t16"
+          ],
+          "story_beat": "Spiders ride into crowded desert market"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            78,
+            78,
+            108,
+            138
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            105,
+            128,
+            135,
+            175
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            48,
+            345,
+            102,
+            435
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            98,
+            365,
+            165,
+            475
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            175,
+            835,
+            215,
+            938
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            228,
+            805,
+            295,
+            955
+          ],
+          "kind": "caption"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            325,
+            165,
+            365,
+            345
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            335,
+            345,
+            395,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            375,
+            468,
+            415,
+            535
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            508,
+            38,
+            548,
+            168
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            508,
+            595,
+            548,
+            695
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            508,
+            695,
+            555,
+            868
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            555,
+            718,
+            635,
+            905
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            695,
+            185,
+            745,
+            325
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            695,
+            325,
+            748,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            705,
+            472,
+            748,
+            608
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "40": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            25,
+            0,
+            650,
+            383
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "story_beat": "Spiders walk through market town"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            35,
+            315,
+            650,
+            645
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Jessica leaves to find civilian clothes"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            25,
+            616,
+            650,
+            1000
+          ],
+          "text_ids": [
+            "t6",
+            "t7",
+            "t8"
+          ],
+          "story_beat": "Jessica tells Silk and Noir to wait"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            592,
+            0,
+            976,
+            1000
+          ],
+          "text_ids": [
+            "t9",
+            "t10",
+            "t11",
+            "t12"
+          ],
+          "story_beat": "Noir spots trouble across the market"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            62,
+            145,
+            112,
+            282
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            108,
+            105,
+            132,
+            175
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            128,
+            95,
+            165,
+            165
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            38,
+            435,
+            95,
+            565
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            95,
+            445,
+            142,
+            565
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            52,
+            835,
+            102,
+            938
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            245,
+            855,
+            295,
+            922
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            485,
+            685,
+            595,
+            808
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            655,
+            135,
+            715,
+            255
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            715,
+            185,
+            765,
+            295
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            655,
+            755,
+            682,
+            808
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            678,
+            795,
+            755,
+            905
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "41": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            38,
+            48,
+            495,
+            492
+          ],
+          "text_ids": [
+            "t1",
+            "t2",
+            "t3",
+            "t4"
+          ],
+          "story_beat": "Hoverboard thugs target elderly shopper"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            38,
+            502,
+            520,
+            745
+          ],
+          "text_ids": [
+            "t5",
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Thug plans to steal shopper's food"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            38,
+            755,
+            545,
+            952
+          ],
+          "text_ids": [
+            "t8"
+          ],
+          "story_beat": "Thugs knock groceries from shopper's arms"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            475,
+            48,
+            740,
+            952
+          ],
+          "text_ids": [
+            "t9",
+            "t10",
+            "t11"
+          ],
+          "story_beat": "Noir and Silk decide to intervene"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            680,
+            48,
+            965,
+            952
+          ],
+          "text_ids": [
+            "t12",
+            "t13",
+            "t14",
+            "t15",
+            "t16"
+          ],
+          "story_beat": "Silk splats eggs onto the thug"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            42,
+            185,
+            82,
+            315
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            78,
+            128,
+            138,
+            255
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            135,
+            128,
+            178,
+            232
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            272,
+            235,
+            305,
+            298
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            55,
+            545,
+            95,
+            675
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            95,
+            528,
+            142,
+            655
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            245,
+            508,
+            282,
+            578
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            265,
+            765,
+            295,
+            825
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            485,
+            455,
+            512,
+            512
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t10",
+          "box_2d": [
+            508,
+            435,
+            565,
+            595
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t11",
+          "box_2d": [
+            565,
+            495,
+            598,
+            555
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t12",
+          "box_2d": [
+            695,
+            485,
+            738,
+            555
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t13",
+          "box_2d": [
+            718,
+            555,
+            755,
+            655
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t14",
+          "box_2d": [
+            875,
+            325,
+            908,
+            395
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t15",
+          "box_2d": [
+            905,
+            385,
+            945,
+            485
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t16",
+          "box_2d": [
+            802,
+            775,
+            855,
+            915
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    },
+    "42": {
+      "is_splash": false,
+      "layout_type": "single_standard",
+      "panels": [
+        {
+          "id": "p1",
+          "box_2d": [
+            0,
+            0,
+            215,
+            1000
+          ],
+          "text_ids": [
+            "t1",
+            "t2"
+          ],
+          "story_beat": "Egg-covered thug fumes while friend activates armor"
+        },
+        {
+          "id": "p2",
+          "box_2d": [
+            215,
+            38,
+            418,
+            962
+          ],
+          "text_ids": [
+            "t3"
+          ],
+          "story_beat": "Thug suits up in golden battle armor"
+        },
+        {
+          "id": "p3",
+          "box_2d": [
+            428,
+            38,
+            568,
+            512
+          ],
+          "text_ids": [
+            "t4",
+            "t5"
+          ],
+          "story_beat": "Noir prepares to jump into fight"
+        },
+        {
+          "id": "p4",
+          "box_2d": [
+            428,
+            522,
+            568,
+            962
+          ],
+          "text_ids": [
+            "t6",
+            "t7"
+          ],
+          "story_beat": "Noir realizes Silk already leaped ahead"
+        },
+        {
+          "id": "p5",
+          "box_2d": [
+            578,
+            0,
+            980,
+            1000
+          ],
+          "text_ids": [
+            "t8",
+            "t9"
+          ],
+          "story_beat": "Silk kicks armored thug across market"
+        }
+      ],
+      "text_boxes": [
+        {
+          "id": "t1",
+          "box_2d": [
+            105,
+            138,
+            148,
+            205
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t2",
+          "box_2d": [
+            42,
+            608,
+            95,
+            725
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t3",
+          "box_2d": [
+            255,
+            725,
+            305,
+            815
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t4",
+          "box_2d": [
+            438,
+            65,
+            478,
+            135
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t5",
+          "box_2d": [
+            475,
+            118,
+            518,
+            222
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t6",
+          "box_2d": [
+            455,
+            555,
+            485,
+            615
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t7",
+          "box_2d": [
+            515,
+            882,
+            558,
+            955
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t8",
+          "box_2d": [
+            595,
+            355,
+            655,
+            468
+          ],
+          "kind": "bubble"
+        },
+        {
+          "id": "t9",
+          "box_2d": [
+            595,
+            735,
+            645,
+            905
+          ],
+          "kind": "bubble"
+        }
+      ],
+      "reading_order": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "analyzedByModel": "gemini-manual-high",
+      "analysisVersion": 10
+    }
+  }
+}

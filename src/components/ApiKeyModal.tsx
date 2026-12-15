@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {
   CheckCircle2,
-  Cpu,
   ExternalLink,
   Eye,
   EyeOff,
@@ -130,17 +129,6 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (provider === 'local') {
-      setError(null);
-      onSave({
-        provider: 'local',
-        geminiKey: geminiValue.trim(),
-        openAiKey: openAiValue.trim(),
-        openRouterKey: openRouterValue.trim(),
-      });
-      return;
-    }
-
     if (provider === 'puter') {
       if (!puterSignedIn) {
         void handlePuterSignIn();
@@ -194,33 +182,8 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           </div>
         </div>
 
-        {/* 5 Provider Tabs: Offline (Zero Limits), Puter (Easiest/Free), OpenRouter (1-Click OAuth), Gemini, ChatGPT */}
+        {/* 4 Provider Tabs: Puter (Easiest/Free), OpenRouter (1-Click OAuth), Gemini, ChatGPT */}
         <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#09090D] border border-white/10">
-          <button
-            type="button"
-            onClick={() => {
-              setProvider('local');
-              setError(null);
-            }}
-            className={`col-span-2 min-h-[42px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
-              provider === 'local'
-                ? 'bg-teal-400 text-[#09090D] shadow-sm'
-                : 'text-slate-200 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <span className="flex items-center gap-1.5">
-              <Cpu className="w-3.5 h-3.5 shrink-0" />
-              <span>{tr.providerLocalLabel}</span>
-            </span>
-            <span
-              className={`text-[10px] font-semibold ${
-                provider === 'local' ? 'text-[#09090D]/85' : 'text-teal-300'
-              }`}
-            >
-              {tr.providerLocalBadge}
-            </span>
-          </button>
-
           <button
             type="button"
             onClick={() => {
@@ -296,17 +259,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
         </div>
 
         {/* Provider Body */}
-        {provider === 'local' ? (
-          <div className="space-y-2.5 rounded-2xl bg-[#09090D] border border-teal-400/25 p-4">
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              {tr.providerLocalDescription}
-            </p>
-            <div className="flex items-center gap-2 text-xs font-semibold text-teal-300">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{tr.localModeReadyBadge}</span>
-            </div>
-          </div>
-        ) : provider === 'puter' ? (
+        {provider === 'puter' ? (
           <div className="space-y-3 rounded-2xl bg-[#09090D] border border-sky-400/25 p-4">
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               {tr.puterDescription}

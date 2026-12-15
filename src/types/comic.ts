@@ -16,7 +16,6 @@ export type TransitionSpeed = 'calm' | 'smooth' | 'fast';
 export type ThumbButtonSide = 'right' | 'left' | 'off';
 export type ReadingDirection = 'ltr' | 'rtl';
 export type PaddingMode = 'normal' | 'extra';
-export type PanelFocusMode = 'smart' | 'simple' | 'close';
 
 export type Box2D = [number, number, number, number]; // [ymin, xmin, ymax, xmax] normalized 0..1000
 
@@ -89,14 +88,8 @@ export interface PageAnalysis {
   detected_tone?: string;
   new_characters?: Array<{original: string; russian: string}>;
   has_translation?: boolean;
-  /** Schema version (10 = verified Gemini 4 API + pixel-snapped geometry + restraint-first Smart Focus) */
+  /** Schema version (5 = story-aware AI reading order + never-slice-a-bubble guard) */
   analysisVersion?: number;
-  /** Exact model ID that produced this page's analysis (e.g. "gemini-4-hydrogen") */
-  analyzedByModel?: string;
-  /** Non-empty diagnostic warning if primary model failed (e.g. 400/403/404) and fell back to a weaker model */
-  fallbackWarning?: string;
-  /** True when both smart Gemini models exhausted their daily Free Tier RPD quota and downgraded to Lite */
-  dailyQuotaExhausted?: boolean;
   /** True when a 1-panel page > 1 has been explicitly verified as a true splash or checked via forceSlice */
   verifiedSplash?: boolean;
   analyzedAt: number;

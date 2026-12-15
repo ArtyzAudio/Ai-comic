@@ -177,21 +177,21 @@ app.post('/api/analyze-page', async (req: Request, res: Response) => {
       mimeType = 'image/jpeg',
       pageIndex = 0,
       readingDirection = 'ltr',
+      includeTranslation = false,
       forceSlice = false,
-      isSpread = false,
-      previousPageContext,
-      accuracyMode = 'balanced',
-      ratePlan = 'free',
+      rollingContext,
     } = req.body as {
       imageBase64: string;
       mimeType?: string;
       pageIndex?: number;
       readingDirection?: 'ltr' | 'rtl';
+      includeTranslation?: boolean;
       forceSlice?: boolean;
-      isSpread?: boolean;
-      previousPageContext?: string;
-      accuracyMode?: 'balanced' | 'max';
-      ratePlan?: 'free' | 'paid';
+      rollingContext?: {
+        previousSummary?: string;
+        characterGlossary?: Record<string, string>;
+        tone?: string;
+      };
     };
 
     if (!imageBase64) {
@@ -205,59 +205,65 @@ app.post('/api/analyze-page', async (req: Request, res: Response) => {
 
     const dirInstruction =
       readingDirection === 'rtl'
-        ? 'Right-to-Left, Top-to-Bottom (Manga)'
-        : 'Left-to-Right, Top-to-Bottom (Western comic)';
-
-    const prevContextDirective = previousPageContext
-      ? `\nPREVIOUS PAGE ENDING (Page #${pageIndex}): "${previousPageContext}".`
-      : '';
-
-    const spreadDirective = isSpread
-      ? `\nDOUBLE-PAGE SPREAD: Classify layout_type as "spread_left_then_right" (finish ${readingDirection === 'rtl' ? 'RIGHT' : 'LEFT'} page top-to-bottom before ${readingDirection === 'rtl' ? 'LEFT' : 'RIGHT'} page) OR "spread_across_gutter" (widescreen tiers flowing across the center spine) OR "complex_custom".`
-      : '';
+        ? 'Right-to-Left, Top-to-Bottom (Manga reading order)'
+        : 'Left-to-Right, Top-to-Bottom (Western comic reading order)';
 
     const forceSliceDirective = forceSlice
-      ? `\nFORCE SLICE OVERRIDE: This page contains multiple distinct story panels — set is_splash to false and return EVERY individual panel.`
+      ? `\nCRITICAL OVERRIDE (FORCE SLICE): This page clearly has multiple panels with dialogue — find EVERY individual panel box, do NOT return 1 full-page box and do NOT set is_splash to true! Carefully locate and return EVERY individual panel on this page in reading order (e.g. 2x2, 3x2, 6-panel grid, or horizontal/vertical strips), even if clouds, smoke, borders, or background elements overlap gutters.`
       : '';
 
-    const geometryPrompt = `You are a veteran Marvel/DC comic book editor. Analyze comic Page #${pageIndex + 1}.
-BASE READING DIRECTION: ${dirInstruction}.${prevContextDirective}${spreadDirective}
-Return ONLY strict JSON with 0-1000 normalized coordinates [ymin, xmin, ymax, xmax].
+    const geometryOnlyPrompt = `You are a high-precision comic book page layout & geometry analyzer. Analyze Page #${pageIndex + 1}.
+READING ORDER: ${dirInstruction}.
+Return ONLY strict JSON with 0-1000 normalized bounding boxes [ymin, xmin, ymax, xmax].
 
-COMIC GRAMMAR & GEOMETRY RULES (ZERO CONTRADICTIONS):
-1. EVERY REAL STORY PANEL (INCLUDING STYLIZED BORDERS & SILENT PANELS):
-   - Detect every distinct story panel whether separated by straight black ink borders, white/black gutters, OR stylized dividers such as black smoke, Kirby-krackle clouds, fire, energy bursts, or borderless scene shifts (NEVER merge 3-4 separate story moments divided by smoke/clouds into 1 mega-panel!).
-   - Textless, silent reaction, visual-reveal, and SFX-only panels are FIRST-CLASS panels — include every single one with text_ids: [].
-   - NEVER slice a single unbroken continuous panel border into artificial halves.
-   - Set is_splash to true ONLY for a cover, credits page, or true single-moment full-page illustration with no separate story panels.
-2. ZERO PHANTOM "BUBBLES-ONLY" PANELS:
-   - NEVER create a panel box that encloses ONLY speech bubbles or captions without the speaker/artwork scene they belong to! Every speech bubble belongs to its speaker's real artwork panel, even when the bubble pokes across a border into an empty gutter.
-3. FULL ESTABLISHING BACKGROUND PANEL + SEPARATE CORNER INSETS:
-   - When a large scenic/establishing panel has 1-2 smaller framed inset panels sitting on top of its corners/edges, return the FULL outer border of the establishing background panel AND separate panels for each inset.
-   - Keep inset speech bubbles/captions in text_ids of ONLY their inset panel, and sky/background bubbles/captions in text_ids of ONLY the establishing panel.
-4. COMPLETE TEXT & PROTRUDING BUBBLE COVERAGE (text_boxes):
-   - Detect EVERY speech/thought bubble, narration caption, and prominent narrative title in text_boxes ({ id, box_2d, kind: "bubble" | "caption" | "title" }), tightly enclosing the full bubble/caption perimeter including any part protruding into white/black gutters.
-   - Link each text_box ID to its single true owning panel's text_ids.
-5. STORY-PROVEN READING ORDER (story_beat + reading_order):
-   - For each panel write a concise 8-12 word story_beat capturing dialogue continuations ("--", "...", Q&A) and visual cause -> effect.
-   - Nested Sub-Column Rule: When a vertical stack of 2+ smaller panels sits beside a taller panel in the same horizontal band, finish the ENTIRE vertical sub-column top-to-bottom BEFORE moving across horizontally.
-   - Double-Page Spreads: Prove from dialogue continuations, panel borders at x=500, and visual action whether one page finishes completely top-to-bottom first ("spread_left_then_right") or widescreen rows read across the spine ("spread_across_gutter").${forceSliceDirective}`;
+RULES:
+1. is_splash: Set is_splash to true ONLY for a cover, credits/text page, or a true single-illustration page with NO multiple separate panel boxes. Even if clouds, smoke, water, or explosions bleed across gutters, if there are 2 or more separate story panels or separate framed scenes, you MUST set is_splash to false and return EVERY panel!
+2. text_boxes: Detect EVERY speech bubble, thought bubble, narration caption box, floating gutter caption (even in black/white margin space between panels!), and major title on the ENTIRE page.
+   - Each item: { id: "t1", box_2d: [ymin, xmin, ymax, xmax], kind: "bubble" | "caption" | "title" }.
+   - Make box_2d tightly enclose the full bubble/caption border AND any text inside it so nothing gets cut off.
+3. panels: Scan the comic page systematically row by row, ${readingDirection === 'rtl' ? 'right to left' : 'left to right'}.
+   - Pay special attention to rows with 3 narrow side-by-side vertical panels — do NOT skip the rightmost or leftmost narrow panel! Every drawn panel and every speech bubble/narration box on the page MUST be accounted for.
+   - Each item: { id: "p1", box_2d: [ymin, xmin, ymax, xmax], text_ids: ["t1", "t2"] }.
+   - CRITICAL: In text_ids, link EVERY text_box belonging to that panel — including speech bubbles protruding past the panel border AND any floating narration/gutter caption positioned immediately above, below, or beside that panel!
+   - Only if is_splash is strictly true (cover or single illustration with zero multi-panel layout), return one panel p1 with box_2d [0, 0, 1000, 1000].${forceSliceDirective}`;
+
+    const glossaryEntries = rollingContext?.characterGlossary
+      ? Object.entries(rollingContext.characterGlossary)
+          .map(([en, ru]) => `${en} -> ${ru}`)
+          .join(', ')
+      : 'empty';
+
+    const translationPrompt = `${geometryOnlyPrompt}
+4. TRANSLATION BETA ENABLED: For each item in text_boxes, ALSO extract original_text and provide a concise, natural Russian comic translation in russian_text (normal sentence case for dialogue, uppercase only for titles/shouts; same or fewer words than English). Glossary: ${glossaryEntries}.`;
+
+    const textBoxProperties: Record<string, unknown> = {
+      id: {type: Type.STRING},
+      box_2d: {
+        type: Type.ARRAY,
+        items: {type: Type.INTEGER},
+      },
+      kind: {type: Type.STRING},
+    };
+
+    const textBoxRequired = ['id', 'box_2d', 'kind'];
+
+    if (includeTranslation) {
+      textBoxProperties.original_text = {type: Type.STRING};
+      textBoxProperties.russian_text = {type: Type.STRING};
+      textBoxProperties.speaker = {type: Type.STRING};
+      textBoxRequired.push('original_text', 'russian_text');
+    }
 
     const responseSchema = {
       type: Type.OBJECT,
       properties: {
         is_splash: {type: Type.BOOLEAN},
-        layout_type: {type: Type.STRING},
         text_boxes: {
           type: Type.ARRAY,
           items: {
             type: Type.OBJECT,
-            properties: {
-              id: {type: Type.STRING},
-              box_2d: {type: Type.ARRAY, items: {type: Type.INTEGER}},
-              kind: {type: Type.STRING},
-            },
-            required: ['id', 'box_2d', 'kind'],
+            properties: textBoxProperties,
+            required: textBoxRequired,
           },
         },
         panels: {
@@ -266,50 +272,34 @@ COMIC GRAMMAR & GEOMETRY RULES (ZERO CONTRADICTIONS):
             type: Type.OBJECT,
             properties: {
               id: {type: Type.STRING},
-              box_2d: {type: Type.ARRAY, items: {type: Type.INTEGER}},
-              text_ids: {type: Type.ARRAY, items: {type: Type.STRING}},
-              story_beat: {type: Type.STRING},
+              box_2d: {
+                type: Type.ARRAY,
+                items: {type: Type.INTEGER},
+              },
+              text_ids: {
+                type: Type.ARRAY,
+                items: {type: Type.STRING},
+              },
             },
-            required: ['id', 'box_2d', 'text_ids', 'story_beat'],
+            required: ['id', 'box_2d', 'text_ids'],
           },
         },
-        reading_order: {
-          type: Type.ARRAY,
-          items: {type: Type.STRING},
-        },
-        order_rationale: {type: Type.STRING},
       },
-      required: [
-        'is_splash',
-        'layout_type',
-        'text_boxes',
-        'panels',
-        'reading_order',
-        'order_rationale',
-      ],
+      required: ['is_splash', 'text_boxes', 'panels'],
     };
 
-    const targetThinking =
-      accuracyMode === 'max' || isSpread || forceSlice
-        ? ThinkingLevel.MEDIUM
-        : ThinkingLevel.LOW;
-
+    // High-accuracy spatial detection priority chain with resilient fallbacks on 503/429
     const FALLBACK_MODELS: Array<{
       model: string;
       thinkingLevel?: ThinkingLevel;
-    }> =
-      accuracyMode === 'max' && ratePlan === 'paid'
-        ? [
-            {model: 'gemini-4-neon', thinkingLevel: targetThinking},
-            {model: 'gemini-4-hydrogen', thinkingLevel: targetThinking},
-            {model: 'gemini-3.8-flash'},
-            {model: 'gemini-3.5-flash-lite'},
-          ]
-        : [
-            {model: 'gemini-4-hydrogen', thinkingLevel: targetThinking},
-            {model: 'gemini-3.8-flash'},
-            {model: 'gemini-3.5-flash-lite'},
-          ];
+      thinkingBudget?: number;
+    }> = [
+      {model: 'gemini-3.5-flash', thinkingBudget: 0},
+      {model: 'gemini-3.8-flash', thinkingBudget: 0},
+      {model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW},
+      {model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL},
+      {model: 'gemini-3.1-flash-lite', thinkingBudget: 0},
+    ];
 
     const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
       return new Promise<T>((resolve, reject) => {
@@ -332,6 +322,7 @@ COMIC GRAMMAR & GEOMETRY RULES (ZERO CONTRADICTIONS):
     const callModelOnce = async (spec: {
       model: string;
       thinkingLevel?: ThinkingLevel;
+      thinkingBudget?: number;
     }) => {
       const contents = {
         parts: [
@@ -342,172 +333,104 @@ COMIC GRAMMAR & GEOMETRY RULES (ZERO CONTRADICTIONS):
             },
           },
           {
-            text: geometryPrompt,
+            text: includeTranslation ? translationPrompt : geometryOnlyPrompt,
           },
         ],
       };
 
-      return await withTimeout(
-        ai.models.generateContent({
-          model: spec.model,
-          contents,
-          config: {
-            ...(spec.thinkingLevel !== undefined
-              ? {thinkingConfig: {thinkingLevel: spec.thinkingLevel}}
-              : {}),
-            responseMimeType: 'application/json',
-            responseSchema,
-          },
-        }),
-        28000
-      );
+      const thinkingConfig: Record<string, unknown> = {};
+      if (spec.thinkingLevel !== undefined) {
+        thinkingConfig.thinkingLevel = spec.thinkingLevel;
+      } else if (spec.thinkingBudget !== undefined) {
+        thinkingConfig.thinkingBudget = spec.thinkingBudget;
+      }
+
+      try {
+        return await withTimeout(
+          ai.models.generateContent({
+            model: spec.model,
+            contents,
+            config: {
+              ...(Object.keys(thinkingConfig).length > 0
+                ? {thinkingConfig}
+                : {}),
+              responseMimeType: 'application/json',
+              responseSchema,
+            },
+          }),
+          20000
+        );
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('thinking') || msg.includes('400')) {
+          return await withTimeout(
+            ai.models.generateContent({
+              model: spec.model,
+              contents,
+              config: {
+                responseMimeType: 'application/json',
+                responseSchema,
+              },
+            }),
+            20000
+          );
+        }
+        throw err;
+      }
     };
 
-    let parsed: Record<string, unknown> | null = null;
-    let succeededModel = '';
-    const failedAttempts: Array<{model: string; reason: string}> = [];
+    let responseText = '';
+    let succeeded = false;
 
     for (let i = 0; i < FALLBACK_MODELS.length; i++) {
       const spec = FALLBACK_MODELS[i];
       try {
         const resp = await callModelOnce(spec);
         if (resp && resp.text) {
-          let rawText = resp.text
-            .trim()
-            .replace(/^```(?:json)?\s*/i, '')
-            .replace(/\s*```$/i, '')
-            .trim();
-          const firstBrace = rawText.indexOf('{');
-          const lastBrace = rawText.lastIndexOf('}');
-          if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-            rawText = rawText.slice(firstBrace, lastBrace + 1);
-          }
-          parsed = JSON.parse(rawText) as Record<string, unknown>;
-          succeededModel = spec.model;
+          responseText = resp.text.trim();
+          succeeded = true;
           break;
         }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn(
-          `[ComiX AI Server] Model "${spec.model}" failed on page #${pageIndex + 1}:`,
-          msg
-        );
-        failedAttempts.push({model: spec.model, reason: msg});
+      } catch (_err: unknown) {
         if (i < FALLBACK_MODELS.length - 1) {
           await new Promise((r) => setTimeout(r, 350));
         }
       }
     }
 
-    if (!parsed || !succeededModel) {
+    if (!succeeded || !responseText) {
       res.status(503).json({
         error: 'Сервер ИИ временно перегружен. Нажмите «Повторить».',
       });
       return;
     }
 
-    let fallbackWarning: string | undefined;
-    const hydrogenFail = failedAttempts.find(
-      (f) => f.model === 'gemini-4-hydrogen'
-    );
-    if (hydrogenFail) {
-      fallbackWarning = `gemini-4-hydrogen failed → fell back to ${succeededModel}`;
+    let rawText = responseText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    const firstBrace = rawText.indexOf('{');
+    const lastBrace = rawText.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+      rawText = rawText.slice(firstBrace, lastBrace + 1);
     }
 
+    const parsed = JSON.parse(rawText);
     const parsedPanels = Array.isArray(parsed.panels) ? parsed.panels : [];
+    // Automatic guard: NEVER mark as splash if 2+ panels were detected or if forceSlice was requested
     const safeIsSplash =
       forceSlice || parsedPanels.length >= 2 ? false : Boolean(parsed.is_splash);
 
     res.json({
       ...parsed,
       is_splash: safeIsSplash,
-      analyzedByModel: succeededModel,
-      ...(fallbackWarning ? {fallbackWarning} : {}),
-      has_translation: false,
+      has_translation: Boolean(includeTranslation),
     });
   } catch (_err: unknown) {
     res.status(500).json({
       error: 'Сервер ИИ временно занят. Нажмите «Повторить».',
     });
-  }
-});
-
-// Live Local Wi-Fi Sync: serve pre-scanned .comix.json files from local-analyses/
-app.get('/api/local-analysis', (req: Request, res: Response) => {
-  try {
-    const rawName = typeof req.query.name === 'string' ? req.query.name.trim() : '';
-    if (!rawName) {
-      res.status(400).json({error: 'Missing comic name parameter'});
-      return;
-    }
-
-    const localAnalysesDir = path.resolve(__dirname, 'local-analyses');
-    if (!fs.existsSync(localAnalysesDir)) {
-      res.status(404).json({error: 'local-analyses directory not found'});
-      return;
-    }
-
-    const safeBase = path.basename(rawName);
-    const noExtBase = safeBase.replace(/\.(cbz|cbr|zip|rar|comix\.json|json)$/i, '');
-    const candidates = [
-      `${safeBase}.comix.json`,
-      `${noExtBase}.comix.json`,
-      `${safeBase}.json`,
-      `${noExtBase}.json`,
-      safeBase,
-    ];
-
-    let matchedPath: string | null = null;
-    for (const candidate of candidates) {
-      const candidatePath = path.resolve(localAnalysesDir, candidate);
-      if (
-        candidatePath.startsWith(localAnalysesDir + path.sep) &&
-        fs.existsSync(candidatePath) &&
-        fs.statSync(candidatePath).isFile()
-      ) {
-        matchedPath = candidatePath;
-        break;
-      }
-    }
-
-    // Fallback: case-insensitive / normalized stem match in local-analyses/
-    if (!matchedPath) {
-      const normalizeStem = (s: string) =>
-        s
-          .toLowerCase()
-          .replace(/\.(cbz|cbr|zip|rar|comix\.json|json)$/i, '')
-          .replace(/[^a-z0-9а-яё]+/gi, '');
-      const targetStem = normalizeStem(noExtBase);
-      if (targetStem) {
-        const entries = fs.readdirSync(localAnalysesDir);
-        const found = entries.find(
-          (entry) =>
-            entry.toLowerCase().endsWith('.json') &&
-            normalizeStem(entry) === targetStem
-        );
-        if (found) {
-          const candidatePath = path.resolve(localAnalysesDir, found);
-          if (
-            candidatePath.startsWith(localAnalysesDir + path.sep) &&
-            fs.statSync(candidatePath).isFile()
-          ) {
-            matchedPath = candidatePath;
-          }
-        }
-      }
-    }
-
-    if (!matchedPath) {
-      res.status(404).json({error: 'No matching local .comix.json analysis found'});
-      return;
-    }
-
-    const rawJson = fs.readFileSync(matchedPath, 'utf-8');
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.status(200).send(rawJson);
-  } catch (err: unknown) {
-    console.warn('[ComiX AI Server] /api/local-analysis error:', err);
-    res.status(500).json({error: 'Failed to read local analysis'});
   }
 });
 

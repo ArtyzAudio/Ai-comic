@@ -6,5 +6,3 @@ coverage/
 *.log
 .env*
 !.env.example
-local-analyses/*.json
-local-analyses/tmp-pages/

@@ -4,21 +4,16 @@ import type {
   ComicMeta,
   ComicPage,
   PaddingMode,
-  PanelFocusMode,
   ReadingDirection,
   ReadingMode,
   TransitionSpeed,
 } from './types/comic';
 import {
   buildComicId,
-  buildComixAnalysisExport,
-  clearComicAnalyses,
   deleteComic,
   getAllComics,
   getComicMeta,
   getComicPages,
-  parseAndValidateComixJson,
-  saveBatchPageAnalyses,
   saveNewComic,
   savePageAnalysis,
   updateComicDirection,
@@ -27,31 +22,18 @@ import {
 import {extractFilesToPages} from './services/archiveExtractor';
 import {
   analyzeComicPageWithGemini,
-  analyzePageBatch,
-  type AiAccuracyMode,
   type AiProvider,
-  type BatchPageInput,
   CURRENT_ANALYSIS_VERSION,
-  FREE_TIER_MIN_INTERVAL_MS,
-  FREE_TIER_ROLLING_WINDOW_PAGES,
-  type GeminiRatePlan,
-  getAiAccuracyMode,
   getAiProvider,
   getCustomGeminiApiKey,
   getCustomOpenAiApiKey,
-  getFirstConfiguredRemoteAiProvider,
-  getGeminiFreeTierCooldownRemainingMs,
-  getGeminiRatePlan,
   getLastPanelStoryBeat,
   hasAnyConfiguredAiKey,
   isStaticHostingEnvironment,
   isUnverifiedSinglePanelPage,
-  MAX_GEMINI_BATCH_SIZE,
-  setAiAccuracyMode,
   setAiProvider,
   setCustomGeminiApiKey,
   setCustomOpenAiApiKey,
-  setGeminiRatePlan,
 } from './services/aiAnalyzer';
 import {
   isPuterSignedIn,
@@ -102,8 +84,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
-  FileDown,
-  FileUp,
   Maximize2,
   Minimize2,
   Pause,
@@ -111,7 +91,6 @@ import {
   RefreshCw,
   Scissors,
   Settings,
-  Wifi,
   X,
 } from 'lucide-react';
 
@@ -240,13 +219,6 @@ export default function App() {
   /** Optional browser-side AI Provider & API keys (for 100% free static hosting without Node.js backend) */
   const isStaticHost = useMemo(() => isStaticHostingEnvironment(), []);
   const [aiProvider, setAiProviderState] = useState<AiProvider>(getAiProvider);
-  const [aiAccuracyMode, setAiAccuracyModeState] =
-    useState<AiAccuracyMode>(getAiAccuracyMode);
-  const [geminiRatePlan, setGeminiRatePlanState] =
-    useState<GeminiRatePlan>(getGeminiRatePlan);
-  const [fullComicUnlocked, setFullComicUnlocked] = useState<boolean>(false);
-  const [showDailyQuotaBanner, setShowDailyQuotaBanner] =
-    useState<boolean>(false);
   const [customGeminiKeyInput, setCustomGeminiKeyInput] = useState<string>(
     getCustomGeminiApiKey
   );
@@ -268,24 +240,6 @@ export default function App() {
     isPuterSignedIn()
   );
   const [oauthToast, setOauthToast] = useState<string | null>(null);
-  const comixJsonInputRef = useRef<HTMLInputElement | null>(null);
-  const comixToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showComixToast = useCallback((message: string) => {
-    setOauthToast(message);
-    if (comixToastTimerRef.current) {
-      clearTimeout(comixToastTimerRef.current);
-    }
-    comixToastTimerRef.current = setTimeout(() => {
-      setOauthToast(null);
-    }, 5000);
-  }, []);
-  const [fallbackWarningToast, setFallbackWarningToast] = useState<
-    string | null
-  >(null);
-  const fallbackToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
-  const analysisResetEpochRef = useRef<number>(0);
   const [showApiKeyModal, setShowApiKeyModal] = useState<boolean>(
     () => isStaticHostingEnvironment() && !hasAnyConfiguredAiKey()
   );
@@ -330,15 +284,13 @@ export default function App() {
   }, []);
 
   const hasActiveProviderKey =
-    aiProvider === 'local'
-      ? true
-      : aiProvider === 'puter'
-        ? puterSignedIn
-        : aiProvider === 'openrouter'
-          ? hasSavedOpenRouterKey
-          : aiProvider === 'openai'
-            ? hasSavedOpenAiKey
-            : hasSavedCustomKey;
+    aiProvider === 'puter'
+      ? puterSignedIn
+      : aiProvider === 'openrouter'
+        ? hasSavedOpenRouterKey
+        : aiProvider === 'openai'
+          ? hasSavedOpenAiKey
+          : hasSavedCustomKey;
 
   const handleSaveApiKeyFromModal = useCallback(
     (payload: {
@@ -369,9 +321,7 @@ export default function App() {
     (nextProvider: AiProvider) => {
       setAiProvider(nextProvider);
       setAiProviderState(nextProvider);
-      if (nextProvider === 'local') {
-        setQueueTick((t) => t + 1);
-      } else if (nextProvider === 'puter' && !isPuterSignedIn()) {
+      if (nextProvider === 'puter' && !isPuterSignedIn()) {
         setShowApiKeyModal(true);
       } else if (nextProvider === 'openrouter' && !hasSavedOpenRouterKey) {
         setShowApiKeyModal(true);
@@ -386,8 +336,8 @@ export default function App() {
     [hasSavedOpenRouterKey, hasSavedOpenAiKey, hasSavedCustomKey, isStaticHost]
   );
 
-  // Smart Full-Issue Background Processing Queue (OFF/paused by default for .comix.json workflow)
-  const [isQueuePaused, setIsQueuePaused] = useState(true);
+  // Smart Full-Issue Background Processing Queue (strictly 1 page at a time, 650ms pacing)
+  const [isQueuePaused, setIsQueuePaused] = useState(false);
   const [analyzingPages, setAnalyzingPages] = useState<number[]>([]);
   const [queueTick, setQueueTick] = useState(0);
 
@@ -456,9 +406,6 @@ export default function App() {
     return () => {
       retryTimersRef.current.forEach((timer) => clearTimeout(timer));
       retryTimersRef.current.clear();
-      if (fallbackToastTimerRef.current) {
-        clearTimeout(fallbackToastTimerRef.current);
-      }
     };
   }, []);
 
@@ -489,125 +436,6 @@ export default function App() {
     setComics(list);
   }, []);
 
-  const applyImportedComixJson = useCallback(
-    async (
-      comicId: string,
-      rawText: string,
-      readingDirection: ReadingDirection
-    ): Promise<number> => {
-      const parsed = parseAndValidateComixJson(rawText, readingDirection);
-      const updatedCount = await saveBatchPageAnalyses(comicId, parsed.pages);
-      const effectiveCount = updatedCount > 0 ? updatedCount : parsed.importedCount;
-
-      if (activeComicRef.current?.id === comicId) {
-        setPages((prev) => {
-          const next = prev.map((p) => {
-            const imported = parsed.pages[p.index];
-            if (!imported) return p;
-            return {
-              ...p,
-              analysis: imported,
-              status: 'done' as const,
-              errorMessage: undefined,
-            };
-          });
-          const doneCount = next.filter((p) => Boolean(p.analysis)).length;
-          setActiveComic((c) => (c ? {...c, analyzedCount: doneCount} : null));
-          return next;
-        });
-      }
-
-      await refreshLibraryList();
-      showComixToast(
-        getTranslations(loadSavedLanguage()).comixJsonImportedToast(
-          effectiveCount
-        )
-      );
-      return effectiveCount;
-    },
-    [refreshLibraryList, showComixToast]
-  );
-
-  const syncFromPcForMeta = useCallback(
-    async (meta: ComicMeta, silent: boolean) => {
-      if (isStaticHost) return;
-      const lookupName = meta.fileName || meta.title;
-      try {
-        const res = await fetch(
-          `/api/local-analysis?name=${encodeURIComponent(lookupName)}`
-        );
-        if (!res.ok) {
-          if (!silent) {
-            showComixToast(
-              getTranslations(loadSavedLanguage()).comixJsonSyncNotFoundToast
-            );
-          }
-          return;
-        }
-        const rawText = await res.text();
-        await applyImportedComixJson(meta.id, rawText, meta.readingDirection);
-      } catch (err: unknown) {
-        if (!silent) {
-          const msg = err instanceof Error ? err.message : 'Sync failed';
-          showComixToast(
-            getTranslations(loadSavedLanguage()).comixJsonInvalidToast(msg)
-          );
-        }
-      }
-    },
-    [applyImportedComixJson, isStaticHost, showComixToast]
-  );
-
-  const handleImportComixJsonFile = useCallback(
-    async (comicId: string, file: File) => {
-      try {
-        const rawText = await file.text();
-        const targetMeta =
-          activeComicRef.current?.id === comicId
-            ? activeComicRef.current
-            : comics.find((c) => c.id === comicId);
-        const dir: ReadingDirection = targetMeta?.readingDirection || 'ltr';
-        await applyImportedComixJson(comicId, rawText, dir);
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Invalid JSON';
-        showComixToast(
-          getTranslations(loadSavedLanguage()).comixJsonInvalidToast(msg)
-        );
-      }
-    },
-    [applyImportedComixJson, comics, showComixToast]
-  );
-
-  const handleExportComixJson = useCallback(() => {
-    const meta = activeComicRef.current;
-    const currentPages = pagesRef.current;
-    if (!meta || currentPages.length === 0) return;
-
-    const exportPayload = buildComixAnalysisExport({
-      comicName: meta.title || meta.fileName,
-      pageCount: currentPages.length,
-      pages: currentPages,
-    });
-    const exportedCount = Object.keys(exportPayload.pages).length;
-    const jsonBlob = new Blob([JSON.stringify(exportPayload, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const safeName = (meta.title || meta.fileName || 'comic')
-      .replace(/\.(cbz|cbr|zip|rar)$/i, '')
-      .replace(/[\\/:*?"<>|]+/g, '_');
-    const url = URL.createObjectURL(jsonBlob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${safeName}.comix.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    showComixToast(
-      getTranslations(loadSavedLanguage()).comixJsonExportedToast(exportedCount)
-    );
-  }, [showComixToast]);
-
   const openComicById = useCallback(
     async (comicId: string) => {
       const meta = await getComicMeta(comicId);
@@ -637,8 +465,6 @@ export default function App() {
 
       clearBackgroundTracking();
       setPeekFullPage(false);
-      setFullComicUnlocked(false);
-      setShowDailyQuotaBanner(false);
       setActiveComic(meta);
       setPages(loadedPages);
       setCurrentPageIndex(startPage);
@@ -648,13 +474,10 @@ export default function App() {
       setActiveFocusIndex(0);
       setHudVisible(true);
       setShowSettingsPopover(false);
-      setIsQueuePaused(true);
+      setIsQueuePaused(false);
       setQueueTick((t) => t + 1);
-      if (!isStaticHost) {
-        void syncFromPcForMeta(meta, true);
-      }
     },
-    [clearBackgroundTracking, isStaticHost, paddingMode, readingMode, showFullPageFirst, syncFromPcForMeta]
+    [clearBackgroundTracking, paddingMode, readingMode, showFullPageFirst]
   );
 
   const handleUploadFiles = useCallback(
@@ -762,7 +585,6 @@ export default function App() {
       options?: {
         forceReanalyze?: boolean;
         forceSlice?: boolean;
-        overrideProvider?: AiProvider;
       }
     ) => {
       const forceReanalyze = Boolean(options?.forceReanalyze);
@@ -821,7 +643,6 @@ export default function App() {
       }
 
       inFlightPagesRef.current.add(targetPageIndex);
-      const launchEpoch = analysisResetEpochRef.current;
       lastLaunchAtRef.current = Date.now();
       setAnalyzingPages(Array.from(inFlightPagesRef.current));
 
@@ -847,13 +668,7 @@ export default function App() {
           forceSlice: effectiveForceSlice,
           previousPageContext: prevPageSummary,
           rollingContext: currentMeta.rollingContext,
-          overrideProvider: options?.overrideProvider,
         });
-
-        // Discard stale in-flight completion if user triggered "Re-analyze Entire Comic"
-        if (analysisResetEpochRef.current !== launchEpoch) {
-          return;
-        }
 
         // Strict guard: NEVER cache an empty/invalid analysis
         if (
@@ -862,21 +677,6 @@ export default function App() {
           analysis.panels.length === 0
         ) {
           throw new Error(getTranslations(loadSavedLanguage()).errAiNoPanels);
-        }
-
-        if (analysis.dailyQuotaExhausted) {
-          setShowDailyQuotaBanner(true);
-        } else if (analysis.fallbackWarning) {
-          const warnMsg = getTranslations(loadSavedLanguage()).aiFallbackToast(
-            analysis.fallbackWarning
-          );
-          setFallbackWarningToast(warnMsg);
-          if (fallbackToastTimerRef.current) {
-            clearTimeout(fallbackToastTimerRef.current);
-          }
-          fallbackToastTimerRef.current = setTimeout(() => {
-            setFallbackWarningToast(null);
-          }, 8000);
         }
 
         await savePageAnalysis(
@@ -903,10 +703,7 @@ export default function App() {
             const doneCount = next.filter(
               (p) =>
                 Boolean(p.analysis) &&
-                !isUnverifiedSinglePanelPage(p.index, p.analysis, {
-                  width: p.width,
-                  height: p.height,
-                })
+                !isUnverifiedSinglePanelPage(p.index, p.analysis)
             ).length;
             setActiveComic((c) =>
               c ? {...c, analyzedCount: doneCount} : null
@@ -939,32 +736,16 @@ export default function App() {
         await refreshLibraryList();
       } catch (err: unknown) {
         // NEVER call savePageAnalysis on error — keep failed pages retryable!
-        if (
-          analysisResetEpochRef.current !== launchEpoch ||
-          activeComicRef.current?.id !== currentMeta.id
-        ) {
-          return;
-        }
+        if (activeComicRef.current?.id !== currentMeta.id) return;
 
         const msg =
           err instanceof Error
             ? err.message
             : 'Сервер ИИ временно перегружен. Нажмите «Повторить».';
 
-        if (
-          msg ===
-          getTranslations(loadSavedLanguage()).errFreeDailyQuotaExhausted
-        ) {
-          setShowDailyQuotaBanner(true);
-        }
-
         const prevRetries = retryCountsRef.current.get(targetPageIndex) || 0;
         const shouldAutoRetry =
-          !forceReanalyze &&
-          !forceSlice &&
-          prevRetries < MAX_BG_AUTO_RETRIES &&
-          msg !==
-            getTranslations(loadSavedLanguage()).errFreeDailyQuotaExhausted;
+          !forceReanalyze && !forceSlice && prevRetries < MAX_BG_AUTO_RETRIES;
 
         if (shouldAutoRetry) {
           const nextAttempt = prevRetries + 1;
@@ -980,11 +761,7 @@ export default function App() {
                 : p
             )
           );
-          const isFreeGemini =
-            getAiProvider() === 'gemini' && getGeminiRatePlan() === 'free';
-          const backoffMs = isFreeGemini
-            ? FREE_TIER_MIN_INTERVAL_MS
-            : 1200 * nextAttempt;
+          const backoffMs = 1200 * nextAttempt;
           const retryTimer = setTimeout(() => {
             retryTimersRef.current.delete(targetPageIndex);
             setQueueTick((t) => t + 1);
@@ -1009,284 +786,11 @@ export default function App() {
   );
 
   /**
-   * Multi-Page Batch Runner (sends up to 4 pages in 1 Gemini request -> 4x-5x Free Tier quota multiplier!).
-   * Delegates cleanly to single-page `runPageAnalysis` when only 1 page is queued.
-   */
-  const runPageBatchAnalysis = useCallback(
-    async (targetIndices: number[]) => {
-      const currentMeta = activeComicRef.current;
-      const currentPages = pagesRef.current;
-      if (!currentMeta || targetIndices.length === 0) return;
-
-      const availableIndices = targetIndices
-        .filter((idx) => idx >= 0 && idx < currentPages.length)
-        .filter((idx) => !inFlightPagesRef.current.has(idx))
-        .slice(0, MAX_GEMINI_BATCH_SIZE);
-
-      if (availableIndices.length === 0) return;
-      if (availableIndices.length === 1) {
-        await runPageAnalysis(availableIndices[0]);
-        return;
-      }
-
-      if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
-
-      const batchInputs: BatchPageInput[] = [];
-      const activeIndices: number[] = [];
-
-      for (const idx of availableIndices) {
-        const p = currentPages[idx];
-        if (!p) continue;
-        const needsAutoHeal1of1 = isUnverifiedSinglePanelPage(idx, p.analysis, {
-          width: p.width,
-          height: p.height,
-        });
-        const isLegacySpreadUpgrade = Boolean(
-          p.analysis &&
-            (p.analysis.analysisVersion ?? 0) < CURRENT_ANALYSIS_VERSION &&
-            ((p.width && p.height && p.width > p.height * 1.05) ||
-              (p.analysis.panels?.length ?? 0) >= 2)
-        );
-        const effectiveForceSlice = needsAutoHeal1of1 && !isLegacySpreadUpgrade;
-        if (p.analysis && !effectiveForceSlice && !isLegacySpreadUpgrade) {
-          continue;
-        }
-
-        const existingTimer = retryTimersRef.current.get(idx);
-        if (existingTimer) {
-          clearTimeout(existingTimer);
-          retryTimersRef.current.delete(idx);
-        }
-
-        activeIndices.push(idx);
-        batchInputs.push({
-          pageIndex: idx,
-          imageBase64: p.dataUrl,
-          mimeType: p.mimeType,
-          forceSlice: effectiveForceSlice,
-        });
-      }
-
-      if (batchInputs.length === 0) return;
-      if (batchInputs.length === 1) {
-        await runPageAnalysis(batchInputs[0].pageIndex, {
-          forceSlice: batchInputs[0].forceSlice,
-        });
-        return;
-      }
-
-      const activeSet = new Set(activeIndices);
-      for (const idx of activeIndices) {
-        inFlightPagesRef.current.add(idx);
-      }
-      const launchEpoch = analysisResetEpochRef.current;
-      lastLaunchAtRef.current = Date.now();
-      setAnalyzingPages(Array.from(inFlightPagesRef.current));
-
-      setPages((prev) =>
-        prev.map((p) =>
-          activeSet.has(p.index)
-            ? {...p, status: 'analyzing' as const, errorMessage: undefined}
-            : p
-        )
-      );
-
-      try {
-        const firstIdx = Math.min(...activeIndices);
-        const prevPageSummary =
-          firstIdx > 0
-            ? getLastPanelStoryBeat(currentPages[firstIdx - 1]?.analysis)
-            : undefined;
-
-        const {analyses, updatedContext} = await analyzePageBatch({
-          pages: batchInputs,
-          readingDirection: currentMeta.readingDirection,
-          previousPageContext: prevPageSummary,
-          rollingContext: currentMeta.rollingContext,
-        });
-
-        if (analysisResetEpochRef.current !== launchEpoch) {
-          return;
-        }
-
-        if (analyses.size === 0) {
-          throw new Error(getTranslations(loadSavedLanguage()).errAiNoPanels);
-        }
-
-        let sawDailyQuotaExhausted = false;
-        let latestFallbackWarning: string | undefined;
-
-        for (const [pageIdx, analysis] of analyses.entries()) {
-          if (
-            !analysis ||
-            !Array.isArray(analysis.panels) ||
-            analysis.panels.length === 0
-          ) {
-            continue;
-          }
-          if (analysis.dailyQuotaExhausted) {
-            sawDailyQuotaExhausted = true;
-          } else if (analysis.fallbackWarning) {
-            latestFallbackWarning = analysis.fallbackWarning;
-          }
-
-          await savePageAnalysis(
-            currentMeta.id,
-            pageIdx,
-            analysis,
-            updatedContext
-          );
-          retryCountsRef.current.delete(pageIdx);
-        }
-
-        if (sawDailyQuotaExhausted) {
-          setShowDailyQuotaBanner(true);
-        } else if (latestFallbackWarning) {
-          const warnMsg = getTranslations(loadSavedLanguage()).aiFallbackToast(
-            latestFallbackWarning
-          );
-          setFallbackWarningToast(warnMsg);
-          if (fallbackToastTimerRef.current) {
-            clearTimeout(fallbackToastTimerRef.current);
-          }
-          fallbackToastTimerRef.current = setTimeout(() => {
-            setFallbackWarningToast(null);
-          }, 8000);
-        }
-
-        if (activeComicRef.current?.id === currentMeta.id) {
-          setPages((prev) => {
-            const next = prev.map((p) => {
-              const resolvedAnalysis = analyses.get(p.index);
-              if (resolvedAnalysis && resolvedAnalysis.panels.length > 0) {
-                return {
-                  ...p,
-                  analysis: resolvedAnalysis,
-                  status: 'done' as const,
-                  errorMessage: undefined,
-                };
-              }
-              if (activeSet.has(p.index)) {
-                return {
-                  ...p,
-                  status: p.analysis ? ('done' as const) : ('pending' as const),
-                  errorMessage: undefined,
-                };
-              }
-              return p;
-            });
-
-            const doneCount = next.filter(
-              (p) =>
-                Boolean(p.analysis) &&
-                !isUnverifiedSinglePanelPage(p.index, p.analysis, {
-                  width: p.width,
-                  height: p.height,
-                })
-            ).length;
-            setActiveComic((c) =>
-              c ? {...c, analyzedCount: doneCount} : null
-            );
-            return next;
-          });
-
-          const activeAnalysis = analyses.get(currentPageIndexRef.current);
-          if (activeAnalysis && activeAnalysis.panels.length > 0) {
-            const multiPanel = activeAnalysis.panels.length > 1;
-            setActivePanelIndex((prev) => {
-              if (
-                showFullPageFirst &&
-                readingMode === 'cinema_zoom' &&
-                multiPanel &&
-                prev <= 0
-              ) {
-                return -1;
-              }
-              return Math.max(0, prev);
-            });
-          }
-        }
-
-        await refreshLibraryList();
-      } catch (err: unknown) {
-        if (
-          analysisResetEpochRef.current !== launchEpoch ||
-          activeComicRef.current?.id !== currentMeta.id
-        ) {
-          return;
-        }
-
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Сервер ИИ временно перегружен. Нажмите «Повторить».';
-        const isDailyQuotaErr =
-          msg ===
-          getTranslations(loadSavedLanguage()).errFreeDailyQuotaExhausted;
-        if (isDailyQuotaErr) {
-          setShowDailyQuotaBanner(true);
-        }
-
-        const leadIdx = activeIndices[0];
-        const prevRetries = retryCountsRef.current.get(leadIdx) || 0;
-        const shouldAutoRetry =
-          prevRetries < MAX_BG_AUTO_RETRIES && !isDailyQuotaErr;
-
-        if (shouldAutoRetry) {
-          const nextAttempt = prevRetries + 1;
-          for (const idx of activeIndices) {
-            retryCountsRef.current.set(idx, nextAttempt);
-          }
-          setPages((prev) =>
-            prev.map((p) =>
-              activeSet.has(p.index)
-                ? {
-                    ...p,
-                    status: p.analysis ? ('done' as const) : ('pending' as const),
-                    errorMessage: undefined,
-                  }
-                : p
-            )
-          );
-          const isFreeGemini =
-            getAiProvider() === 'gemini' && getGeminiRatePlan() === 'free';
-          const backoffMs = isFreeGemini
-            ? FREE_TIER_MIN_INTERVAL_MS
-            : 1500 * nextAttempt;
-          const retryTimer = setTimeout(() => {
-            retryTimersRef.current.delete(leadIdx);
-            setQueueTick((t) => t + 1);
-          }, backoffMs);
-          retryTimersRef.current.set(leadIdx, retryTimer);
-        } else {
-          setPages((prev) =>
-            prev.map((p) =>
-              activeSet.has(p.index)
-                ? {...p, status: 'error' as const, errorMessage: msg}
-                : p
-            )
-          );
-        }
-      } finally {
-        for (const idx of activeIndices) {
-          inFlightPagesRef.current.delete(idx);
-        }
-        setAnalyzingPages(Array.from(inFlightPagesRef.current));
-        setQueueTick((t) => t + 1);
-      }
-    },
-    [refreshLibraryList, runPageAnalysis, showFullPageFirst, readingMode]
-  );
-
-  /**
-   * Smart Rate-Aware & Multi-Page Batch Background Queue:
-   * - Free Tier Gemini (default):
-   *   * Sends 4 pages per single `generateContent` request (`currentPage` + next 3 pages first!).
-   *   * Enforces strict 13-second spacing (`<= 4.6 RPM`) so Google's 5 RPM cap is NEVER tripped.
-   *   * Protects daily 20 RPD quota with an automatic 8-page rolling window (current batch + next 1 batch)
-   *     unless the user clicks «Finish entire comic».
-   * - Paid Tier Gemini: 4-page batching across the entire comic with fast 650ms pacing.
-   * - Puter / OpenRouter / OpenAI: smooth sequential processing across the comic with 650ms pacing.
+   * Smart Full-Issue Background Queue:
+   * 1. Highest priority: current page immediately (even if queue is paused)
+   * 2. Priority lookahead: current + 1, current + 2
+   * 3. Automatically keeps processing ALL remaining pages (1..N) sequentially
+   *    with max concurrency = 2 and gentle 400ms pacing until 100% are cached in IndexedDB.
    */
   useEffect(() => {
     if (!activeComic) return;
@@ -1310,98 +814,61 @@ export default function App() {
       return false;
     };
 
-    if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
-
-    const isGeminiFreeTier =
-      aiProvider === 'gemini' && geminiRatePlan === 'free';
-    const useGeminiBatching =
-      isGeminiFreeTier &&
-      (Boolean(getCustomGeminiApiKey()) || isStaticHost);
-
-    const currentNeedsWork = needsAnalysis(
-      currentPages[currentPageIndex],
-      currentPageIndex
-    );
-
-    if (isQueuePaused) return;
-
-    // Build candidate page list in reading priority order
-    const candidateIndices: number[] = [];
-    if (isGeminiFreeTier && !fullComicUnlocked) {
-      // Smart 8-page rolling window (current 4-page batch + next 4-page batch = 8 pages ahead!)
-      const windowEnd = Math.min(
-        currentPages.length,
-        currentPageIndex + FREE_TIER_ROLLING_WINDOW_PAGES
-      );
-      for (let idx = currentPageIndex; idx < windowEnd; idx++) {
-        candidateIndices.push(idx);
+    // Priority 0: Current active page starts immediately (even if another background job was running or queue is paused)
+    const activePage = currentPages[currentPageIndex];
+    if (needsAnalysis(activePage, currentPageIndex)) {
+      if (inFlightPagesRef.current.size === 0) {
+        runPageAnalysis(currentPageIndex);
       }
-    } else {
-      // Full issue: current..N-1, then wrap 0..current-1
-      for (let idx = currentPageIndex; idx < currentPages.length; idx++) {
-        candidateIndices.push(idx);
-      }
-      for (let idx = 0; idx < currentPageIndex; idx++) {
-        candidateIndices.push(idx);
-      }
+      return;
     }
 
-    const pendingIndices = candidateIndices.filter((idx) =>
+    if (isQueuePaused) return;
+    if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
+
+    // Build full-issue priority order: +1, +2, then forward to N, then wrap 0..current-1
+    const priorityOrder: number[] = [];
+    for (let offset = 1; offset <= 2; offset++) {
+      const idx = currentPageIndex + offset;
+      if (idx < currentPages.length) priorityOrder.push(idx);
+    }
+    for (let idx = currentPageIndex + 3; idx < currentPages.length; idx++) {
+      priorityOrder.push(idx);
+    }
+    for (let idx = 0; idx < currentPageIndex; idx++) {
+      priorityOrder.push(idx);
+    }
+
+    const nextIdx = priorityOrder.find((idx) =>
       needsAnalysis(currentPages[idx], idx)
     );
-    if (pendingIndices.length === 0) return;
+    if (nextIdx === undefined) return;
 
-    const nextBatch = useGeminiBatching
-      ? pendingIndices.slice(0, MAX_GEMINI_BATCH_SIZE)
-      : [pendingIndices[0]];
-
-    const includesCurrentPage = nextBatch.includes(currentPageIndex);
-    const rateCooldownMs = isGeminiFreeTier
-      ? getGeminiFreeTierCooldownRemainingMs()
-      : 0;
-    const elapsedSinceLaunch = Date.now() - lastLaunchAtRef.current;
-    const targetSpacingMs = isGeminiFreeTier
-      ? FREE_TIER_MIN_INTERVAL_MS
-      : aiProvider === 'local'
-        ? 10
-        : BG_LAUNCH_PACING_MS;
-    const pacingDelay = includesCurrentPage
-      ? rateCooldownMs
-      : Math.max(rateCooldownMs, targetSpacingMs - elapsedSinceLaunch);
-    const navYieldDelay = includesCurrentPage
-      ? 0
-      : Math.max(0, USER_NAV_IDLE_YIELD_MS - (Date.now() - lastUserNavAtRef.current));
-    const delayMs = Math.max(0, Math.max(pacingDelay, navYieldDelay));
+    const elapsed = Date.now() - lastLaunchAtRef.current;
+    const pacingDelay = Math.max(0, BG_LAUNCH_PACING_MS - elapsed);
+    const navElapsed = Date.now() - lastUserNavAtRef.current;
+    const navYieldDelay = Math.max(0, USER_NAV_IDLE_YIELD_MS - navElapsed);
+    const delayMs = Math.max(pacingDelay, navYieldDelay);
 
     const timer = setTimeout(() => {
       if (inFlightPagesRef.current.size >= MAX_AI_CONCURRENCY) return;
-      if (
-        !includesCurrentPage &&
-        Date.now() - lastUserNavAtRef.current < USER_NAV_IDLE_YIELD_MS
-      ) {
+      // Re-check user navigation yield so background canvas JPEG downscaling / IndexedDB
+      // writes never compete with active panel/page transitions
+      if (Date.now() - lastUserNavAtRef.current < USER_NAV_IDLE_YIELD_MS) {
         setQueueTick((t) => t + 1);
         return;
       }
-      if (nextBatch.length > 1) {
-        void runPageBatchAnalysis(nextBatch);
-      } else {
-        void runPageAnalysis(nextBatch[0]);
-      }
+      runPageAnalysis(nextIdx);
       setQueueTick((t) => t + 1);
     }, delayMs);
 
     return () => clearTimeout(timer);
   }, [
     activeComic,
-    aiProvider,
-    geminiRatePlan,
-    fullComicUnlocked,
-    isStaticHost,
     currentPageIndex,
     isQueuePaused,
     queueTick,
     runPageAnalysis,
-    runPageBatchAnalysis,
   ]);
 
   const handleFinishMissingPages = useCallback(() => {
@@ -1422,56 +889,6 @@ export default function App() {
     setIsQueuePaused(false);
     setQueueTick((t) => t + 1);
   }, []);
-
-  const handleFinishEntireComic = useCallback(() => {
-    setFullComicUnlocked(true);
-    handleFinishMissingPages();
-  }, [handleFinishMissingPages]);
-
-  const handleReanalyzeEntireComic = useCallback(async () => {
-    const currentMeta = activeComicRef.current;
-    if (!currentMeta) return;
-
-    analysisResetEpochRef.current += 1;
-    clearBackgroundTracking();
-    setFullComicUnlocked(false);
-    setShowDailyQuotaBanner(false);
-    await clearComicAnalyses(currentMeta.id);
-
-    setPages((prev) =>
-      prev.map((p) => ({
-        ...p,
-        analysis: undefined,
-        status: 'pending' as const,
-        errorMessage: undefined,
-      }))
-    );
-    setActiveComic((prev) =>
-      prev
-        ? {
-            ...prev,
-            analyzedCount: 0,
-            rollingContext: {
-              previousSummary: '',
-              characterGlossary: {},
-              tone: prev.rollingContext?.tone || '',
-            },
-          }
-        : null
-    );
-    setActivePanelIndex(
-      readingMode === 'cinema_zoom' && showFullPageFirst ? -1 : 0
-    );
-    setActiveFocusIndex(0);
-    setIsQueuePaused(false);
-    setQueueTick((t) => t + 1);
-    await refreshLibraryList();
-  }, [
-    clearBackgroundTracking,
-    readingMode,
-    showFullPageFirst,
-    refreshLibraryList,
-  ]);
 
   // Pre-decode next page image in background after current glide finishes for zero-stutter page flips
   useEffect(() => {
@@ -1577,7 +994,7 @@ export default function App() {
         pageNaturalH: natH,
         readingScale: panelSizeSettings.readingScale,
         readingDirection: currentReadingDir,
-        panelFocusMode: readerRegime.panelFocusMode,
+        focusTallPanelText: readerRegime.focusTallPanelText,
         showOversizedPanelOverview: readerRegime.showOversizedPanelOverview,
       });
     },
@@ -1587,7 +1004,7 @@ export default function App() {
       viewportDims.h,
       panelSizeSettings.readingScale,
       currentReadingDir,
-      readerRegime.panelFocusMode,
+      readerRegime.focusTallPanelText,
       readerRegime.showOversizedPanelOverview,
     ]
   );
@@ -2037,7 +1454,6 @@ export default function App() {
           isStaticHost={isStaticHost}
           onOpenApiKeyModal={() => setShowApiKeyModal(true)}
           onSwitchAiProvider={handleSwitchAiProvider}
-          onImportComixJson={handleImportComixJsonFile}
         />
         {showApiKeyModal && (
           <ApiKeyModal
@@ -2064,11 +1480,7 @@ export default function App() {
 
   const analyzedCount = pages.filter(
     (p) =>
-      Boolean(p.analysis) &&
-      !isUnverifiedSinglePanelPage(p.index, p.analysis, {
-        width: p.width,
-        height: p.height,
-      })
+      Boolean(p.analysis) && !isUnverifiedSinglePanelPage(p.index, p.analysis)
   ).length;
   const failedCount = pages.filter((p) => p.status === 'error').length;
   const isAllAnalyzed = analyzedCount >= pages.length;
@@ -2078,10 +1490,7 @@ export default function App() {
   const isCurrentPageUnanalyzed = Boolean(
     currentPage &&
       (!currentPage.analysis ||
-        isUnverifiedSinglePanelPage(currentPageIndex, currentPage.analysis, {
-          width: currentPage.width || currentPageDims.w,
-          height: currentPage.height || currentPageDims.h,
-        }))
+        isUnverifiedSinglePanelPage(currentPageIndex, currentPage.analysis))
   );
   const currentPageError =
     currentPage?.status === 'error' ? currentPage.errorMessage : undefined;
@@ -2222,7 +1631,7 @@ export default function App() {
           activeFocusIndex={activeFocusIndex}
           peekFullPage={peekFullPage}
           reduceMotion={readerRegime.reduceMotion}
-          panelFocusMode={readerRegime.panelFocusMode}
+          focusTallPanelText={readerRegime.focusTallPanelText}
           showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
@@ -2242,7 +1651,7 @@ export default function App() {
           activePanelIndex={Math.max(0, activePanelIndex)}
           activeFocusIndex={activeFocusIndex}
           peekFullPage={peekFullPage}
-          panelFocusMode={readerRegime.panelFocusMode}
+          focusTallPanelText={readerRegime.focusTallPanelText}
           showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
@@ -2259,7 +1668,7 @@ export default function App() {
           page={currentPage}
           activePanelIndex={Math.max(0, activePanelIndex)}
           activeFocusIndex={activeFocusIndex}
-          panelFocusMode={readerRegime.panelFocusMode}
+          focusTallPanelText={readerRegime.focusTallPanelText}
           showOversizedPanelOverview={readerRegime.showOversizedPanelOverview}
           panelSizeSettings={panelSizeSettings}
           paddingMode={paddingMode}
@@ -2377,12 +1786,7 @@ export default function App() {
               <div className="px-3 py-1 rounded-full bg-[#0B0B10]/92 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-xl max-w-full">
                 <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
                 <span className="truncate">
-                  {analyzingPages.length > 1 && isCurrentPageAnalyzing
-                    ? tr.aiSlicingBatch(
-                        Math.min(...analyzingPages) + 1,
-                        Math.max(...analyzingPages) + 1
-                      )
-                    : tr.aiSlicingPage(currentPageIndex + 1)}
+                  {tr.aiSlicingPage(currentPageIndex + 1)}
                 </span>
               </div>
             )}
@@ -2429,57 +1833,6 @@ export default function App() {
           >
             <X className="w-3.5 h-3.5" />
           </button>
-        </div>
-      )}
-
-      {/* 2d. AI MODEL FALLBACK DIAGNOSTIC TOAST (Never let 400/403/404 downgrades go silent!) */}
-      {fallbackWarningToast && !showDailyQuotaBanner && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="fixed top-12 left-1/2 -translate-x-1/2 z-50 mt-safe max-w-[92vw] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-amber-950/95 border border-amber-400/50 text-xs text-amber-100 shadow-2xl flex items-center gap-2.5"
-        >
-          <AlertCircle className="w-4 h-4 text-amber-300 shrink-0" />
-          <span className="leading-snug truncate">{fallbackWarningToast}</span>
-          <button
-            onClick={() => setFallbackWarningToast(null)}
-            aria-label={tr.dismissToast}
-            className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-amber-200 hover:text-white shrink-0 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* 2e. FREE TIER DAILY QUOTA EXHAUSTED BANNER (with 1-click Switch to Puter Free) */}
-      {showDailyQuotaBanner && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="fixed top-12 left-1/2 -translate-x-1/2 z-50 mt-safe w-[94vw] max-w-xl px-3.5 py-2.5 rounded-2xl bg-[#1A1308]/96 border border-amber-400/55 text-xs text-amber-100 shadow-2xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5"
-        >
-          <div className="flex items-start gap-2 min-w-0">
-            <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-            <span className="leading-snug">{tr.dailyQuotaBanner}</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-            <button
-              type="button"
-              onClick={() => {
-                setShowDailyQuotaBanner(false);
-                handleSwitchAiProvider('puter');
-              }}
-              className="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-[#09090D] font-bold text-[11px] whitespace-nowrap cursor-pointer"
-            >
-              {tr.switchToPuterFreeBtn}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowDailyQuotaBanner(false)}
-              aria-label={tr.dismissToast}
-              className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-amber-200 hover:text-white shrink-0 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
         </div>
       )}
 
@@ -2797,84 +2150,60 @@ export default function App() {
                 </div>
               )}
 
-              {/* Restraint-First 3-Mode Panel Focus Selector (Smart | Simple | Close Text) */}
-              {readingMode !== 'smart_grid' && readingMode !== 'full_page' && (
-                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-slate-200 font-semibold text-xs">
-                      {tr.panelFocusModeTitle}
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      {readerRegime.panelFocusMode === 'simple'
-                        ? tr.panelFocusSimpleHint
-                        : readerRegime.panelFocusMode === 'close'
-                          ? tr.panelFocusCloseHint
-                          : tr.panelFocusSmartHint}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        {id: 'smart', label: tr.panelFocusSmart},
-                        {id: 'simple', label: tr.panelFocusSimple},
-                        {id: 'close', label: tr.panelFocusClose},
-                      ] as Array<{id: PanelFocusMode; label: string}>
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          updateReaderRegime({
-                            panelFocusMode: opt.id,
-                            focusTallPanelText: opt.id !== 'simple',
-                          })
-                        }
-                        className={`py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
-                          readerRegime.panelFocusMode === opt.id
-                            ? 'bg-amber-400 text-[#09090D]'
-                            : 'bg-white/5 hover:bg-white/10 text-slate-300'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Show Full Tall Panel First + Reduce Motion toggles */}
+              {/* Focus Text in Tall Panels + Reduce Motion toggles */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {readerRegime.panelFocusMode !== 'simple' &&
-                  readingMode !== 'smart_grid' &&
-                  readingMode !== 'full_page' && (
-                    <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-slate-200 font-semibold text-xs">
-                          {tr.showOversizedPanelOverviewLabel}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {tr.showOversizedPanelOverviewHint}
-                        </div>
-                      </div>
-                      <button
-                        onClick={() =>
-                          updateReaderRegime({
-                            showOversizedPanelOverview:
-                              !readerRegime.showOversizedPanelOverview,
-                          })
-                        }
-                        className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
-                          readerRegime.showOversizedPanelOverview
-                            ? 'bg-amber-400 text-[#09090D]'
-                            : 'bg-white/10 text-slate-300'
-                        }`}
-                      >
-                        {readerRegime.showOversizedPanelOverview
-                          ? tr.on
-                          : tr.off}
-                      </button>
+                <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-slate-200 font-semibold text-xs">
+                      {tr.focusTallPanelTextLabel}
                     </div>
-                  )}
+                    <div className="text-[11px] text-slate-400">
+                      {tr.focusTallPanelTextHint}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      updateReaderRegime({
+                        focusTallPanelText: !readerRegime.focusTallPanelText,
+                      })
+                    }
+                    className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                      readerRegime.focusTallPanelText
+                        ? 'bg-amber-400 text-[#09090D]'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {readerRegime.focusTallPanelText ? tr.on : tr.off}
+                  </button>
+                </div>
+
+                {readerRegime.focusTallPanelText && (
+                  <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-slate-200 font-semibold text-xs">
+                        {tr.showOversizedPanelOverviewLabel}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {tr.showOversizedPanelOverviewHint}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() =>
+                        updateReaderRegime({
+                          showOversizedPanelOverview:
+                            !readerRegime.showOversizedPanelOverview,
+                        })
+                      }
+                      className={`px-3 py-1 rounded-lg font-bold text-xs shrink-0 cursor-pointer ${
+                        readerRegime.showOversizedPanelOverview
+                          ? 'bg-amber-400 text-[#09090D]'
+                          : 'bg-white/10 text-slate-300'
+                      }`}
+                    >
+                      {readerRegime.showOversizedPanelOverview ? tr.on : tr.off}
+                    </button>
+                  </div>
+                )}
 
                 <div className="bg-[#09090D]/60 rounded-xl px-3 py-2 border border-white/[0.08] flex items-center justify-between gap-2">
                   <div>
@@ -3142,9 +2471,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* AI Queue Progress, Model Attribution Pill & Re-analyze Actions */}
+              {/* AI Queue Progress & Actions */}
               <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-1.5 border border-white/[0.08] flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex flex-wrap items-center gap-1.5 text-slate-300 font-mono-num text-[11px]">
+                <div className="flex items-center gap-1.5 text-slate-300 font-mono-num text-[11px]">
                   {isAnyAnalyzing && (
                     <RefreshCw className="w-3 h-3 animate-spin text-amber-400 shrink-0" />
                   )}
@@ -3159,27 +2488,6 @@ export default function App() {
                     </strong>
                     /{pages.length}
                   </span>
-                  {currentPage?.analysis?.analyzedByModel && (
-                    <span
-                      title={currentPage.analysis.fallbackWarning || undefined}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
-                        currentPage.analysis.fallbackWarning
-                          ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-                          : 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300'
-                      }`}
-                    >
-                      {tr.analyzedByBadge(currentPage.analysis.analyzedByModel)}
-                    </span>
-                  )}
-                  {aiProvider === 'gemini' &&
-                    geminiRatePlan === 'free' &&
-                    !isAllAnalyzed &&
-                    !isAnyAnalyzing &&
-                    !fullComicUnlocked && (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white/5 border border-white/10 text-slate-300">
-                        {tr.freeWindowReadyHint(FREE_TIER_ROLLING_WINDOW_PAGES)}
-                      </span>
-                    )}
                 </div>
 
                 <div className="flex items-center gap-1 flex-wrap">
@@ -3205,20 +2513,7 @@ export default function App() {
                     </button>
                   )}
 
-                  {!isAllAnalyzed &&
-                    aiProvider === 'gemini' &&
-                    geminiRatePlan === 'free' &&
-                    !fullComicUnlocked && (
-                      <button
-                        onClick={handleFinishEntireComic}
-                        title={tr.finishEntireComicTooltip}
-                        className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] cursor-pointer"
-                      >
-                        {tr.finishEntireComic}
-                      </button>
-                    )}
-
-                  {failedCount > 0 && (
+                  {(!isAllAnalyzed || failedCount > 0) && (
                     <button
                       onClick={handleFinishMissingPages}
                       className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 font-semibold text-[11px] cursor-pointer"
@@ -3244,97 +2539,10 @@ export default function App() {
                     />
                     <span>{tr.rescanPage(currentPageIndex + 1)}</span>
                   </button>
-
-                  {aiProvider === 'local' &&
-                    getFirstConfiguredRemoteAiProvider() && (
-                      <button
-                        onClick={() => {
-                          const remote = getFirstConfiguredRemoteAiProvider();
-                          if (!remote) return;
-                          setIsQueuePaused(false);
-                          runPageAnalysis(currentPageIndex, {
-                            forceReanalyze: true,
-                            overrideProvider: remote,
-                          });
-                        }}
-                        disabled={isCurrentPageAnalyzing}
-                        className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-50 border border-sky-400/40 text-sky-300 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                      >
-                        <RefreshCw
-                          className={`w-3 h-3 ${
-                            isCurrentPageAnalyzing ? 'animate-spin' : ''
-                          }`}
-                        />
-                        <span>{tr.rescanWithAi(currentPageIndex + 1)}</span>
-                      </button>
-                    )}
-
-                  <button
-                    onClick={() => {
-                      void handleReanalyzeEntireComic();
-                    }}
-                    title={tr.reanalyzeEntireComicTooltip}
-                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-amber-400/30 text-amber-200 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3 h-3 text-amber-400" />
-                    <span>{tr.reanalyzeEntireComic}</span>
-                  </button>
                 </div>
               </div>
 
-              {/* Portable .comix.json Export / Import & Live Local Wi-Fi Sync */}
-              <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
-                <span className="text-slate-200 font-semibold text-[11px] whitespace-nowrap">
-                  .comix.json
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleExportComixJson}
-                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <FileDown className="w-3 h-3 text-amber-400" />
-                    <span>{tr.exportComixJson}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => comixJsonInputRef.current?.click()}
-                    className="px-2 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/40 text-teal-200 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <FileUp className="w-3 h-3 text-teal-300" />
-                    <span>{tr.importComixJson}</span>
-                  </button>
-                  {!isStaticHost && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (activeComic) {
-                          void syncFromPcForMeta(activeComic, false);
-                        }
-                      }}
-                      className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                    >
-                      <Wifi className="w-3 h-3 text-sky-300" />
-                      <span>{tr.syncFromPc}</span>
-                    </button>
-                  )}
-                  <input
-                    ref={comixJsonInputRef}
-                    type="file"
-                    accept=".json,application/json,*/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file && activeComic) {
-                        void handleImportComixJsonFile(activeComic.id, file);
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* AI Provider + API Key (Offline / Puter / OpenRouter / Gemini / ChatGPT) */}
+              {/* AI Provider + API Key (Puter / OpenRouter / Gemini / ChatGPT) */}
               <div className="bg-[#09090D]/60 rounded-xl px-2.5 py-2 border border-white/[0.08] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -3344,7 +2552,6 @@ export default function App() {
                     <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
                       {(
                         [
-                          {id: 'local', label: tr.providerLocalLabel, activeClass: 'bg-teal-400 text-[#09090D]'},
                           {id: 'puter', label: tr.providerPuterLabel, activeClass: 'bg-sky-400 text-[#09090D]'},
                           {id: 'openrouter', label: tr.providerOpenRouterLabel, activeClass: 'bg-violet-400 text-[#09090D]'},
                           {id: 'gemini', label: tr.providerGeminiLabel, activeClass: 'bg-amber-400 text-[#09090D]'},
@@ -3377,96 +2584,15 @@ export default function App() {
                         : 'bg-white/5 text-slate-400 border border-white/10'
                     }`}
                   >
-                    {aiProvider === 'local'
-                      ? tr.localModeReadyBadge
-                      : hasActiveProviderKey
-                        ? tr.directModeBadge
-                        : isStaticHost || aiProvider !== 'gemini'
-                          ? tr.needApiKeyBadge
-                          : tr.serverApiBadge}
+                    {hasActiveProviderKey
+                      ? tr.directModeBadge
+                      : isStaticHost || aiProvider !== 'gemini'
+                        ? tr.needApiKeyBadge
+                        : tr.serverApiBadge}
                   </span>
                 </div>
 
-                {/* Gemini API Rate Plan (Free Tier Safe 5 RPM + 4-Page Batch vs Paid Tier Fast) & Accuracy Mode */}
-                {aiProvider === 'gemini' && (
-                  <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-slate-300 font-semibold text-[11px] whitespace-nowrap">
-                        {tr.ratePlanLabel}
-                      </span>
-                      <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
-                        {(
-                          [
-                            {id: 'free', label: tr.ratePlanFree},
-                            {id: 'paid', label: tr.ratePlanPaid},
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setGeminiRatePlan(opt.id);
-                              setGeminiRatePlanState(opt.id);
-                              if (opt.id === 'free' && aiAccuracyMode === 'max') {
-                                setAiAccuracyMode('balanced');
-                                setAiAccuracyModeState('balanced');
-                              }
-                              setShowDailyQuotaBanner(false);
-                              setQueueTick((t) => t + 1);
-                            }}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                              geminiRatePlan === opt.id
-                                ? 'bg-amber-400 text-[#09090D]'
-                                : 'text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-slate-300 font-semibold text-[11px] whitespace-nowrap">
-                        {tr.aiAccuracyLabel}
-                      </span>
-                      <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-[#121218] border border-white/10 gap-0.5">
-                        {(
-                          [
-                            {id: 'balanced', label: tr.aiAccuracyBalanced},
-                            {id: 'max', label: tr.aiAccuracyMax},
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setAiAccuracyMode(opt.id);
-                              setAiAccuracyModeState(opt.id);
-                              if (opt.id === 'max' && geminiRatePlan === 'free') {
-                                setGeminiRatePlan('paid');
-                                setGeminiRatePlanState('paid');
-                              }
-                            }}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                              aiAccuracyMode === opt.id
-                                ? 'bg-amber-400 text-[#09090D]'
-                                : 'text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {aiProvider === 'local' ? (
-                  <p className="text-[11px] text-teal-200/90 leading-snug">
-                    {tr.providerLocalDescription}
-                  </p>
-                ) : aiProvider === 'puter' ? (
+                {aiProvider === 'puter' ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-300">
                       {tr.puterDescription}
@@ -3639,11 +2765,6 @@ export default function App() {
       )}
 
       {/* 6. ULTRA-SLIM AUTO-HIDING FLOATING BOTTOM HUD */}
-      {oauthToast && (
-        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/45 text-emerald-100 text-xs sm:text-sm font-semibold shadow-2xl pointer-events-none">
-          {oauthToast}
-        </div>
-      )}
       <footer
         className={`fixed bottom-0 left-0 right-0 z-40 pb-safe px-2.5 sm:px-4 py-1 bg-[#0B0B10]/94 border-t border-white/10 transition-transform transition-opacity duration-200 ${
           hudVisible

@@ -3,7 +3,6 @@ import type {
   Box2D,
   ComicPage,
   PaddingMode,
-  PanelFocusMode,
   ReadingDirection,
   ResolvedPanel,
 } from '../types/comic';
@@ -24,7 +23,7 @@ interface SoftStageViewProps {
   activePanelIndex: number;
   activeFocusIndex: number;
   peekFullPage: boolean;
-  panelFocusMode: PanelFocusMode;
+  focusTallPanelText: boolean;
   showOversizedPanelOverview: boolean;
   panelSizeSettings: PanelSizeSettings;
   paddingMode: PaddingMode;
@@ -57,7 +56,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
   activePanelIndex,
   activeFocusIndex,
   peekFullPage,
-  panelFocusMode,
+  focusTallPanelText,
   showOversizedPanelOverview,
   panelSizeSettings,
   paddingMode,
@@ -184,7 +183,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
         pageNaturalH: pageNaturalSize.h,
         readingScale: panelSizeSettings.readingScale,
         readingDirection,
-        panelFocusMode,
+        focusTallPanelText,
         showOversizedPanelOverview,
       }),
     [
@@ -196,7 +195,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
       pageNaturalSize.h,
       panelSizeSettings.readingScale,
       readingDirection,
-      panelFocusMode,
+      focusTallPanelText,
       showOversizedPanelOverview,
     ]
   );
@@ -222,7 +221,7 @@ export const SoftStageView: React.FC<SoftStageViewProps> = ({
       pageNaturalH: natH,
       readingScale: panelSizeSettings.readingScale,
       readingDirection,
-      panelFocusMode,
+      focusTallPanelText,
       showOversizedPanelOverview,
     });
     const st =
